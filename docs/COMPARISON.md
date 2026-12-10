@@ -21,7 +21,7 @@
 | **Distributed Rate Limiting** | ✅ Redis/Memcached support | ❌ None |
 | **Loading State Management** | ✅ Built-in widgets | ❌ Manual |
 | **Lifecycle Management** | ✅ Automatic (Flutter-aware) | ⚠️ Manual cancel() |
-| **Tests** | ✅ 360+ tests, 95% coverage | ❓ Unknown |
+| **Tests** | ✅ 570+ tests, 95% coverage | ❓ Unknown |
 | **Dependencies** | ✅ 0 (only `meta`) | ✅ 0 |
 | **Gesture Throttling** | ✅ ThrottledGestureDetector | ❌ None |
 | **Batch Operations** | ✅ BatchThrottler | ❌ None |
@@ -382,7 +382,7 @@ class SearchPage extends StatelessWidget {
 | Feature | flutter_debounce_throttle | debouncing |
 |---------|:-------------------------:|:----------:|
 | **Pub Points** | 160/160 | Lower |
-| **Tests** | 360+ | Fewer |
+| **Tests** | 570+ | Fewer |
 | **Distributed Rate Limiting** | ✅ | ❌ |
 | **Gesture Throttling** | ✅ | ❌ |
 | **Server Support** | ✅ | ❌ |
@@ -483,7 +483,7 @@ Need debounce/throttle?
 
 ### For Everyone
 1. **160/160 pub score** (maximum possible)
-2. **360+ tests, 95% coverage** (production-proven)
+2. **570+ tests, 95% coverage** (production-proven)
 3. **Actively maintained** (updated January 2026)
 4. **Comprehensive docs** (README, FAQ, Best Practices, API Reference)
 5. **MIT license** (use anywhere)
