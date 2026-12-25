@@ -1,7 +1,17 @@
+<div align="center">
+
 # flutter_debounce_throttle_riverpod
 
-[![pub package](https://img.shields.io/pub/v/flutter_debounce_throttle_riverpod.svg)](https://pub.dev/packages/flutter_debounce_throttle_riverpod)
-[![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](https://opensource.org/licenses/MIT)
+**Lifecycle-safe Riverpod `Ref`-bound debounce, throttle & concurrency controllers for `flutter_debounce_throttle`**
+
+[![pub.dev](https://img.shields.io/pub/v/flutter_debounce_throttle_riverpod?style=flat-square&color=02569B&label=pub.dev)](https://pub.dev/packages/flutter_debounce_throttle_riverpod)
+[![pub points](https://img.shields.io/pub/points/flutter_debounce_throttle_riverpod?style=flat-square&color=0D9488&label=pub%20points)](https://pub.dev/packages/flutter_debounce_throttle_riverpod/score)
+[![CI](https://img.shields.io/github/actions/workflow/status/brewkits/flutter_debounce_throttle/ci.yml?branch=main&style=flat-square&label=CI)](https://github.com/brewkits/flutter_debounce_throttle/actions/workflows/ci.yml)
+[![License](https://img.shields.io/badge/License-MIT-2563EB?style=flat-square)](https://opensource.org/licenses/MIT)
+
+</div>
+
+---
 
 Riverpod integration for [flutter_debounce_throttle](https://pub.dev/packages/flutter_debounce_throttle).  
 `EventLimiterController` ties debounce/throttle timers to a Riverpod `Ref` lifecycle — zero boilerplate, auto-cleanup on provider dispose.
@@ -22,7 +32,7 @@ Most debounce/throttle solutions either cause memory leaks (manual `Timer`) or r
 
 ```yaml
 dependencies:
-  flutter_debounce_throttle_riverpod: ^1.0.0
+  flutter_debounce_throttle_riverpod: ^1.0.2
 ```
 
 ---
@@ -80,6 +90,10 @@ class SearchNotifier extends _$SearchNotifier {
   <a href="https://github.com/brewkits/flutter_debounce_throttle/blob/main/docs/API_REFERENCE.md">API Reference</a>
 </p>
 
-<p align="center">
-  Made with craftsmanship by <a href="https://github.com/brewkits">Brewkits</a>
-</p>
+---
+
+<div align="center">
+
+**[BrewKits](https://brewkits.dev)** &nbsp;·&nbsp; [Monorepo (`flutter_debounce_throttle`)](https://github.com/brewkits/flutter_debounce_throttle) &nbsp;·&nbsp; [pub.dev](https://pub.dev/packages/flutter_debounce_throttle_riverpod) &nbsp;·&nbsp; [Issues](https://github.com/brewkits/flutter_debounce_throttle/issues)
+
+</div>
