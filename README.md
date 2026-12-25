@@ -1,12 +1,23 @@
+<div align="center">
+
 # flutter_debounce_throttle
 
-[![pub package](https://img.shields.io/pub/v/flutter_debounce_throttle.svg)](https://pub.dev/packages/flutter_debounce_throttle)
-[![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](https://opensource.org/licenses/MIT)
-[![Tests](https://img.shields.io/badge/tests-570%2B%20passed-brightgreen)](https://github.com/brewkits/flutter_debounce_throttle)
-[![Coverage](https://img.shields.io/badge/coverage-98%25-brightgreen)](https://github.com/brewkits/flutter_debounce_throttle)
-[![GitHub stars](https://img.shields.io/github/stars/brewkits/flutter_debounce_throttle?style=social)](https://github.com/brewkits/flutter_debounce_throttle/stargazers)
+**Lifecycle-safe debounce, throttle, Token Bucket rate limiting & async concurrency control for Flutter and Dart**
 
-High-performance, memory-safe, and lifecycle-aware traffic control for Flutter & Dart. Debounce, throttle, rate limiting (Token Bucket), and async concurrency control with **Zero Silent Failures**.
+*Explicit `Executed` / `Dropped` result types (zero silent drops) · 4-mode race-condition control · Hooks, Riverpod & Redis server packages · Zero core dependencies*
+
+[![pub.dev](https://img.shields.io/pub/v/flutter_debounce_throttle?style=flat-square&color=02569B&label=pub.dev)](https://pub.dev/packages/flutter_debounce_throttle)
+[![pub points](https://img.shields.io/pub/points/flutter_debounce_throttle?style=flat-square&color=0D9488&label=pub%20points)](https://pub.dev/packages/flutter_debounce_throttle/score)
+[![CI](https://img.shields.io/github/actions/workflow/status/brewkits/flutter_debounce_throttle/ci.yml?branch=main&style=flat-square&label=CI)](https://github.com/brewkits/flutter_debounce_throttle/actions/workflows/ci.yml)
+[![Tests](https://img.shields.io/badge/Tests-570%2B_Passed-059669?style=flat-square)](https://github.com/brewkits/flutter_debounce_throttle/actions/workflows/ci.yml)
+[![Coverage](https://img.shields.io/badge/Coverage-98%25-059669?style=flat-square)](https://github.com/brewkits/flutter_debounce_throttle)
+[![License](https://img.shields.io/badge/License-MIT-2563EB?style=flat-square)](https://opensource.org/licenses/MIT)
+
+[Packages](#packages) &nbsp;·&nbsp; [The Honest API](#the-honest-api--zero-silent-failures) &nbsp;·&nbsp; [Quick Start](#quick-start) &nbsp;·&nbsp; [Comparison](#why-this-library) &nbsp;·&nbsp; [Documentation](#documentation)
+
+</div>
+
+---
 
 | Debounced Search | Anti-Spam Button | Async Submit |
 |:---:|:---:|:---:|
@@ -16,36 +27,49 @@ High-performance, memory-safe, and lifecycle-aware traffic control for Flutter &
 
 ---
 
-## 🚀 What's New in v2.4.6: The Honest API
+## The Honest API — Zero Silent Failures
 
-Most libraries return `void`, causing "silent failures" where dropped operations appear to succeed. This library introduces **ThrottlerResult** and **DebounceResult** to ensure your code handles every outcome.
+Most debounce and throttle utilities return `void`, silently swallowing dropped actions while callers assume the work succeeded. `ThrottlerResult` and `DebounceResult` make execution vs. drop outcomes explicit at compile time:
 
 ```dart
-// ✅ Honest API — both branches required at compile time
 final result = await throttler.call(() async => await processPayment(order));
 
 result.when(
-  onExecuted: () => showSuccessDialog(),  // Safe: payment actually ran
-  onDropped:  () => showError('Busy!'),  // Handled: user knows it failed
+  onExecuted: () => showSuccessDialog(),  // Payment actually executed
+  onDropped:  () => showError('Request already in progress'),
 );
 ```
 
 ---
 
+## Packages
+
+| Target Environment | Package | Scope |
+| :--- | :--- | :--- |
+| **Flutter apps** | [`flutter_debounce_throttle`](https://pub.dev/packages/flutter_debounce_throttle) | Drop-in widgets (`ThrottledInkWell`, `AsyncThrottledBuilder`, `DebouncedQueryBuilder`), `EventLimiterMixin`, and full core |
+| **Flutter + `flutter_hooks`** | [`flutter_debounce_throttle_hooks`](https://pub.dev/packages/flutter_debounce_throttle_hooks) | Auto-disposing `useDebouncer`, `useThrottler`, `useDebouncedValue` hooks |
+| **Flutter + `riverpod`** | [`flutter_debounce_throttle_riverpod`](https://pub.dev/packages/flutter_debounce_throttle_riverpod) | `EventLimiterController` bound directly to Riverpod `Ref` lifecycle |
+| **Dart servers, CLI & shared core** | [`dart_debounce_throttle`](https://pub.dev/packages/dart_debounce_throttle) | Pure Dart (zero Flutter dependency) — Token Bucket `RateLimiter`, `BatchThrottler`, 4-mode `ConcurrentAsyncThrottler`, and Redis `DistributedRateLimiter` |
+
+---
+
 ## Quick Start
 
-**Anti-spam button — 1 line:**
+### 1. Anti-spam button (1 line)
+
 ```dart
-ThrottledInkWell(onTap: () => processPayment(), child: Text('Pay \$99'))
+ThrottledInkWell(onTap: () => processPayment(), child: const Text('Pay $99'))
 ```
 
-**Debounced search:**
+### 2. Debounced search
+
 ```dart
 final debouncer = Debouncer(duration: 300.ms);
-TextField(onChanged: (s) => debouncer(() => search(s)))
+TextField(onChanged: (query) => debouncer(() => search(query)))
 ```
 
-**State management (Provider, Riverpod, GetX, Bloc):**
+### 3. Controller / ViewModel mixin (Provider, Bloc, GetX, ChangeNotifier)
+
 ```dart
 class SearchController with ChangeNotifier, EventLimiterMixin {
   void onSearch(String text) {
@@ -56,61 +80,70 @@ class SearchController with ChangeNotifier, EventLimiterMixin {
   }
 
   @override
-  void dispose() { cancelAll(); super.dispose(); }
+  void dispose() {
+    cancelAll();
+    super.dispose();
+  }
 }
+```
+
+### 4. Server & CLI Token Bucket / Batching (`dart_debounce_throttle`)
+
+```dart
+// Outbound API budget control (Token Bucket)
+final limiter = RateLimiter(maxTokens: 10, refillRate: 2);
+if (limiter.tryAcquire()) await callUpstreamApi();
+
+// Coalesce high-frequency writes into bounded batches
+final batcher = BatchThrottler(
+  duration: 1.seconds,
+  maxBatchSize: 100,
+  onBatchExecute: (entries) => db.insertBatch(entries),
+);
+batcher(() => logEntry);
 ```
 
 ---
 
-## Which Package?
+## Why This Library
 
-| You are building... | Install |
-|---------------------|---------|
-| Flutter app | [`flutter_debounce_throttle`](https://pub.dev/packages/flutter_debounce_throttle) |
-| Flutter app + flutter_hooks | [`flutter_debounce_throttle_hooks`](https://pub.dev/packages/flutter_debounce_throttle_hooks) |
-| Flutter app + Riverpod | [`flutter_debounce_throttle_riverpod`](https://pub.dev/packages/flutter_debounce_throttle_riverpod) |
-| Dart server / CLI / Serverpod | [`dart_debounce_throttle`](https://pub.dev/packages/dart_debounce_throttle) |
-
----
-
-## Why This Library?
-
-| Capability | This Library | easy_debounce | Manual Timer |
-|------------|:---:|:---:|:---:|
-| **Honest API (No Silent Failures)** | ✅ | ❌ | ❌ |
-| **Memory Safe (Auto-dispose)** | ✅ | ❌ | ❌ Leaky |
-| **Async & Future Support** | ✅ | ❌ | ❌ |
-| **Race Condition Control (4 modes)** | ✅ | ❌ | ❌ |
-| **Ready-to-use Widgets** | ✅ | ❌ | ❌ |
-| **Distributed Rate Limiting** | ✅ | ❌ | ❌ |
-| **Zero External Dependencies** | **0** | 0 | 0 |
+| Capability | `flutter_debounce_throttle` | `easy_debounce` | Manual `Timer` |
+| :--- | :---: | :---: | :---: |
+| **Explicit `Executed` / `Dropped` results** | ✅ | ❌ (`void`) | ❌ |
+| **Lifecycle-safe auto-dispose** | ✅ | ❌ (global map) | ❌ (manual) |
+| **Async / `Future` lock & cancellation** | ✅ | ❌ | ❌ |
+| **Concurrency modes (`drop`, `replace`, `enqueue`, `keepLatest`)** | ✅ | ❌ | ❌ |
+| **Ready-to-use Flutter widgets, Hooks & Riverpod** | ✅ | ❌ | ❌ |
+| **Token Bucket & Distributed (Redis) rate limiting** | ✅ | ❌ | ❌ |
+| **Runtime dependencies** | **0** (`meta` only) | 0 | 0 |
 
 ---
 
-## Quality & Reliability
+## Engineering & Quality Guarantees
 
-| | |
-|---|---|
-| **570+ tests** | Unit, widget, integration, security, performance & stress tests |
-| **98% coverage** | Every branch and edge case verified |
-| **Security First** | DoS protection and memory exhaustion guards built-in |
-| **Type-safe** | Full generics, no `dynamic`, compile-time safety with `when()` |
-| **Memory-safe** | Verified with Flutter LeakTracker to ensure zero leaks |
+| Metric | Verification |
+| :--- | :--- |
+| **570+ automated tests** | Unit, widget, concurrency-race, security, and high-frequency stress suites |
+| **98% branch coverage** | Edge cases, cancellation paths, and error resets verified in CI |
+| **Memory-leak verified** | Tested with `leak_tracker_flutter_testing` to ensure zero retained timers or closures |
+| **DoS & memory bounds** | Bounded queues and automatic idle limiter cleanup for server workloads |
 
 ---
 
 ## Documentation
 
-| | |
-|---|---|
-| [FAQ](FAQ.md) | Common questions |
-| [API Reference](docs/API_REFERENCE.md) | Complete class/method docs |
-| [Best Practices](docs/BEST_PRACTICES.md) | Patterns & recommendations |
-| [Migration Guide](MIGRATION_GUIDE.md) | From easy_debounce, rxdart, manual Timer |
-| [Example App](example/) | Comprehensive interactive demos |
+| Guide | Contents |
+| :--- | :--- |
+| [API Reference](docs/API_REFERENCE.md) | Complete controller, widget, stream extension, and rate-limiter signatures |
+| [Best Practices](docs/BEST_PRACTICES.md) | Concurrency mode selection, lifecycle hygiene, and distributed Redis setup |
+| [Migration Guide](MIGRATION_GUIDE.md) | Step-by-step migration from `easy_debounce`, `rxdart`, and manual `Timer` |
+| [FAQ](FAQ.md) | Common architectural questions and troubleshooting |
+| [Interactive Examples](example/) | Runnable Flutter UI and Redis server demos |
 
 ---
 
-<p align="center">
-  Made with craftsmanship by <a href="https://github.com/brewkits">Brewkits</a>
-</p>
+<div align="center">
+
+**[BrewKits](https://brewkits.dev)** &nbsp;·&nbsp; [Library Page](https://brewkits.dev/libraries/flutter-debounce-throttle) &nbsp;·&nbsp; [pub.dev (`flutter`)](https://pub.dev/packages/flutter_debounce_throttle) &nbsp;·&nbsp; [pub.dev (`dart`)](https://pub.dev/packages/dart_debounce_throttle) &nbsp;·&nbsp; [Issues](https://github.com/brewkits/flutter_debounce_throttle/issues)
+
+</div>
