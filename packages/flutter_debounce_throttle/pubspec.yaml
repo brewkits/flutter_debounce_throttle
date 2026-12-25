@@ -1,5 +1,5 @@
 name: flutter_debounce_throttle
-description: Prevent button spam, debounce search, and fix memory leaks in Flutter. Drop-in widgets, async loading states, auto-lifecycle management. Zero dependencies.
+description: Lifecycle-safe debounce, throttle, Token Bucket rate limiting, and async concurrency control for Flutter with explicit Executed/Dropped results and zero deps.
 version: 2.4.6
 homepage: https://github.com/brewkits/flutter_debounce_throttle
 repository: https://github.com/brewkits/flutter_debounce_throttle
