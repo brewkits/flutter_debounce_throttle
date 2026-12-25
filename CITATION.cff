@@ -1,0 +1,22 @@
+cff-version: 1.2.0
+message: "If you use this software, please cite it using the metadata from this file."
+type: software
+title: "flutter_debounce_throttle"
+abstract: "Lifecycle-safe debounce, throttle, Token Bucket rate limiting & async concurrency control for Flutter & Dart. Explicit Executed/Dropped results (no silent drops), anti-spam widgets, Hooks & Riverpod packages, pure-Dart & Redis server support."
+authors:
+  - family-names: "Nguyen"
+    given-names: "Tuan Viet"
+    orcid: "https://orcid.org/0009-0009-7570-8672"
+    affiliation: "BrewKits"
+license: MIT
+repository-code: "https://github.com/brewkits/flutter_debounce_throttle"
+url: "https://brewkits.dev/libraries"
+keywords:
+  - api-rate-limit
+  - async-debounce
+  - batch-processing
+  - concurrency-control
+  - dart
+  - dart-frog
+  - debounce
+  - distributed-rate-limiting
