@@ -51,13 +51,22 @@ const _kAutoCleanupInterval = Duration(minutes: 1);
 ///
 /// // Option 2: Manual cleanup in controller lifecycle
 /// class InfiniteScrollController extends GetxController with EventLimiterMixin {
+///   late final Timer _cleanup;
+///
 ///   @override
 ///   void onInit() {
 ///     super.onInit();
-///     // Periodic cleanup every 5 minutes
-///     Timer.periodic(Duration(minutes: 5), (_) {
-///       cleanupInactive();  // Remove inactive limiters
-///     });
+///     _cleanup = Timer.periodic(
+///       Duration(minutes: 5),
+///       (_) => cleanupInactive(),
+///     );
+///   }
+///
+///   @override
+///   void onClose() {
+///     _cleanup.cancel();
+///     cancelAll();
+///     super.onClose();
 ///   }
 /// }
 ///
@@ -73,15 +82,15 @@ const _kAutoCleanupInterval = Duration(minutes: 1);
 ///   List<User> _results = [];
 ///   bool _isLoading = false;
 ///
-///   void onSearch(String text) {
-///     debounce('search', () async {
-///       _isLoading = true;
-///       notifyListeners();
+///   Future<void> onSearch(String text) async {
+///     _isLoading = true;
+///     notifyListeners();
 ///
-///       _results = await api.search(text);
-///       _isLoading = false;
-///       notifyListeners();
-///     });
+///     final users = await debounceAsync('search', () => api.search(text));
+///     if (users == null) return; // a newer search took over, or disposed
+///     _results = users;
+///     _isLoading = false;
+///     notifyListeners();
 ///   }
 ///
 ///   @override
@@ -98,12 +107,12 @@ const _kAutoCleanupInterval = Duration(minutes: 1);
 ///   final results = <User>[].obs;
 ///   final isLoading = false.obs;
 ///
-///   void onSearch(String text) {
-///     debounce('search', () async {
-///       isLoading.value = true;
-///       results.value = await api.search(text);
-///       isLoading.value = false;
-///     });
+///   Future<void> onSearch(String text) async {
+///     isLoading.value = true;
+///     final users = await debounceAsync('search', () => api.search(text));
+///     if (users == null) return; // a newer search took over, or closed
+///     results.value = users;
+///     isLoading.value = false;
 ///   }
 ///
 ///   @override
@@ -121,12 +130,14 @@ const _kAutoCleanupInterval = Duration(minutes: 1);
 ///     on<SearchQueryChanged>(_onQueryChanged);
 ///   }
 ///
-///   void _onQueryChanged(SearchQueryChanged event, Emitter emit) {
-///     debounce('search', () async {
-///       emit(SearchLoading());
-///       final results = await api.search(event.query);
-///       emit(SearchLoaded(results));
-///     });
+///   // Awaited, because emit() must not be used after the handler returns.
+///   Future<void> _onQueryChanged(SearchQueryChanged event, Emitter emit) async {
+///     emit(SearchLoading());
+///     final results = await debounceAsync(
+///       'search',
+///       () => api.search(event.query),
+///     );
+///     if (results != null) emit(SearchLoaded(results));
 ///   }
 ///
 ///   @override
@@ -303,7 +314,7 @@ mixin EventLimiterMixin {
   }
 
   /// Alias for [cancel]. Prefer using `cancel()`.
-  @Deprecated('Use cancel() instead. Will be removed in v2.0.0')
+  @Deprecated('Use cancel() instead. Will be removed in 3.0.0')
   void cancelLimiter(String id) => cancel(id);
 
   /// Cancel all limiters. Call in dispose/onClose.
@@ -332,7 +343,7 @@ mixin EventLimiterMixin {
   }
 
   /// Alias for [cancelAll]. Prefer using `cancelAll()`.
-  @Deprecated('Use cancelAll() instead. Will be removed in v2.0.0')
+  @Deprecated('Use cancelAll() instead. Will be removed in 3.0.0')
   void cancelAllLimiters() => cancelAll();
 
   /// Check if a limiter is active.

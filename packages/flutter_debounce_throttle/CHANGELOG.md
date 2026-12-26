@@ -15,28 +15,24 @@
 
 ### Changed
 - `ThrottledGestureDetector`: the throttle window now starts when a gesture completes, a cancelled gesture does not start one, and each gesture kind has its own window.
-
 - The minimum Flutter version is now declared as 3.29.0. Older versions never resolved, because `meta ^1.16.0` needs 3.29.
 
 ### Documentation
 - Payment examples use `AsyncThrottledCallbackBuilder`, because `ThrottledInkWell` does not wait for async work.
+- The search examples no longer show outdated results or notify a disposed controller.
+- The GetX, Bloc and refresh-rate examples in the API docs were wrong and are corrected.
+- Claims that nothing measured (benchmarks, "impossible to leak") are removed.
 
 ## 2.4.6
 
 ### 🚀 New: Honest API — No Silent Failures
 
-`EventLimiterMixin.debounceAsync()` and `throttleAsync()` now surface the underlying
-`DebounceResult` / `ThrottlerResult` from the core — making dropped or cancelled operations
-explicit instead of silently swallowed.
+The core classes return `DebounceResult` and `ThrottlerResult`; see the
+`dart_debounce_throttle` changelog.
 
-```dart
-// MVI / BLoC — compiler rejects if either branch is missing
-final result = await debounceAsync('search', () => api.search(event.query));
-result?.when(
-  onSuccess:   (data) => emit(SearchLoaded(data ?? [])),
-  onCancelled: ()     => emit(SearchIdle()),
-);
-```
+> **Correction:** earlier versions of this entry said that `EventLimiterMixin.debounceAsync()`
+> and `throttleAsync()` return these types. They do not: `debounceAsync()` returns `T?`, with
+> `null` for a cancelled call.
 
 ### 🔧 Fixed
 

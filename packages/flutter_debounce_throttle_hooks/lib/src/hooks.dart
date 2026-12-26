@@ -224,8 +224,8 @@ VoidCallback useThrottledCallback(
 /// **Example:**
 /// ```dart
 /// Widget build(BuildContext context) {
-///   final [searchText, setSearchText] = useState('');
-///   final debouncedText = useDebouncedValue(searchText);
+///   final searchText = useState('');
+///   final debouncedText = useDebouncedValue(searchText.value);
 ///
 ///   useEffect(() {
 ///     if (debouncedText.isNotEmpty) {
@@ -234,7 +234,7 @@ VoidCallback useThrottledCallback(
 ///     return null;
 ///   }, [debouncedText]);
 ///
-///   return TextField(onChanged: setSearchText);
+///   return TextField(onChanged: (text) => searchText.value = text);
 /// }
 /// ```
 T useDebouncedValue<T>(
@@ -262,15 +262,15 @@ T useDebouncedValue<T>(
 /// **Example:**
 /// ```dart
 /// Widget build(BuildContext context) {
-///   final [scrollOffset, setScrollOffset] = useState(0.0);
+///   final scrollOffset = useState(0.0);
 ///   final throttledOffset = useThrottledValue(
-///     scrollOffset,
+///     scrollOffset.value,
 ///     duration: Duration(milliseconds: 16), // ~60fps
 ///   );
 ///
 ///   return NotificationListener<ScrollNotification>(
 ///     onNotification: (n) {
-///       setScrollOffset(n.metrics.pixels);
+///       scrollOffset.value = n.metrics.pixels;
 ///       return false;
 ///     },
 ///     child: ListView(...),
