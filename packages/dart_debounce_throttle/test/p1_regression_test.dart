@@ -1,7 +1,6 @@
 import 'dart:async';
 
 import 'package:dart_debounce_throttle/dart_debounce_throttle.dart';
-import 'package:dart_debounce_throttle/src/rate_limiter_stores/redis_store.dart';
 import 'package:fake_async/fake_async.dart';
 import 'package:test/test.dart';
 
@@ -297,56 +296,4 @@ void main() {
     );
     await expectLater(distributed.tryAcquire(-1), throwsRangeError);
   });
-
-  group('storage errors', () {
-    final stores = <String, AsyncRateLimiterStore Function(_OnError?)>{
-      'Redis': (f) => RedisRateLimiterStore(redis: _DeadClient(), onError: f),
-      'Memcached': (f) =>
-          MemcachedRateLimiterStore(client: _DeadClient(), onError: f),
-    };
-    for (final MapEntry(key: name, value: create) in stores.entries) {
-      test('$name fails open but reports every failure', () async {
-        final errors = <Object>[];
-        final limiter = DistributedRateLimiter(
-          key: 'k',
-          store: create((e, _) => errors.add(e)),
-          maxTokens: 1,
-        );
-        expect(await limiter.tryAcquire(), isTrue);
-        await limiter.dispose();
-        expect(errors, hasLength(3)); // read, write, delete
-      });
-
-      test('$name fails closed if onError throws', () async {
-        final limiter = DistributedRateLimiter(
-          key: 'k',
-          store: create((e, s) => Error.throwWithStackTrace(e, s)),
-          maxTokens: 1,
-        );
-        await expectLater(limiter.tryAcquire(), throwsStateError);
-      });
-    }
-  });
-
-  test('useEpochTime: false no longer switches rate limiting off', () async {
-    final limiter = DistributedRateLimiter(
-      key: 'epoch',
-      store: AsyncInMemoryRateLimiterStore(),
-      maxTokens: 1,
-      refillInterval: const Duration(hours: 1),
-      // ignore: deprecated_member_use_from_same_package
-      useEpochTime: false,
-    );
-    expect(await limiter.tryAcquire(), isTrue);
-    expect(await limiter.tryAcquire(), isFalse);
-  });
-}
-
-typedef _OnError = void Function(Object error, StackTrace stackTrace);
-
-/// A client whose every command fails, like a server that is down.
-class _DeadClient {
-  @override
-  dynamic noSuchMethod(Invocation invocation) =>
-      Future<dynamic>.error(StateError('connection refused'));
 }

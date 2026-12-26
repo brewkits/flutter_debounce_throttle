@@ -111,7 +111,7 @@ Future<void> sync() async {
 
 On a server, keep one limiter per client. Choose a key that the client cannot make up, such as the authenticated user ID. The `X-Forwarded-For` header is sent by the client: only use it if your own proxy sets it, and then only the part your proxy added.
 
-`DistributedRateLimiter` shares the state through a store such as Redis. It reads and writes in two steps, so several servers can together let some extra requests through. For a strict limit, use the [Lua script example](../example/server_demo/redis_rate_limiter/). While the store is unreachable requests are allowed; use `onError` of the store to be told, or throw from it to reject them.
+`DistributedRateLimiter` shares the limit between servers. For Redis, use [`dart_debounce_throttle_redis`](../packages/dart_debounce_throttle_redis/), which takes tokens in one atomic step. While the store does not work, requests are allowed by default; pass `onStoreFailure: StoreFailurePolicy.deny` where the limit protects something, such as a login, and use `onError` to be told.
 
 ---
 

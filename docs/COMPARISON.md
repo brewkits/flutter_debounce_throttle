@@ -92,6 +92,5 @@ DebouncedQueryBuilder<List<User>>(
 
 - Your app already uses `rxdart` everywhere: `debounceTime` and `switchMap` do the job.
 - You debounce a single callback: a `Timer` is ten lines and has no dependency.
-- You need a strict limit across several servers: use one atomic command in the database, for example the [Lua script example](../example/server_demo/redis_rate_limiter/). `DistributedRateLimiter` reads and writes in two steps, so servers that act at the same moment can let extra requests through.
 
 See the [migration guide](../MIGRATION_GUIDE.md) for step-by-step changes.
