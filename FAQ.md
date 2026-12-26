@@ -122,7 +122,7 @@ Do not use `ThrottledInkWell` for this: it blocks for a fixed time and does not 
 
 ## Why does call() return null?
 
-`AsyncDebouncer.call()` and `AsyncThrottler.call()` return `null` when the call was cancelled or dropped. If your action can also return `null`, use the variant that tells them apart:
+`AsyncDebouncer.call()` returns `null` when a newer call replaced it, or after `cancel()`. If your action can also return `null`, use the variant that tells them apart:
 
 ```dart
 final result = await asyncDebouncer.callWithResult(() => api.findUser(id));

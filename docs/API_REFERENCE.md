@@ -149,11 +149,9 @@ showUser(result.value);
 ```dart
 final throttler = AsyncThrottler(maxDuration: Duration(seconds: 5));
 
-// Lock until async operation completes (or timeout).
-// Returns null if the call was dropped.
-final result = await throttler.call(() async {
-  return await api.submit(data);
-});
+// Lock until the async operation completes (or the timeout is reached).
+// A dropped call returns at once, without a result.
+await throttler.call(() => api.submit(data));
 
 // Check if currently locked
 if (throttler.isLocked) {
@@ -162,6 +160,8 @@ if (throttler.isLocked) {
 ```
 
 > `maxDuration` (15 seconds by default) unlocks the throttler, but does not stop the action. A second call can then overlap with the first. Put a timeout on the request itself if that must not happen.
+>
+> `AsyncThrottler` does not tell you whether a call ran. If you need to know, use `ConcurrentAsyncThrottler`, which returns a `ThrottlerResult`.
 
 ---
 
