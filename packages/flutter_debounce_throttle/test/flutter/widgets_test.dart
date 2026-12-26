@@ -224,37 +224,6 @@ void main() {
 
       expect(result, 'Result: test');
     });
-
-    testWidgets('backward compatibility - AsyncDebouncedCallbackBuilder',
-        (tester) async {
-      String? result;
-
-      await tester.pumpWidget(
-        MaterialApp(
-          home: Scaffold(
-            // ignore: deprecated_member_use
-            body: AsyncDebouncedCallbackBuilder<String>(
-              duration: const Duration(milliseconds: 50),
-              onQuery: (text) async {
-                return 'Result: $text';
-              },
-              onResult: (r) => result = r,
-              builder: (context, callback, isLoading) => TextField(
-                onChanged: callback,
-              ),
-            ),
-          ),
-        ),
-      );
-
-      await tester.enterText(find.byType(TextField), 'test');
-      expect(result, isNull);
-
-      await tester.pump(const Duration(milliseconds: 100));
-      await tester.pump(const Duration(milliseconds: 50));
-
-      expect(result, 'Result: test');
-    });
   });
 
   group('ConcurrentAsyncThrottledBuilder', () {

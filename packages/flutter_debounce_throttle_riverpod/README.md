@@ -32,7 +32,7 @@ A `Timer` in a `Notifier` has to be cancelled when the provider is disposed or r
 
 ```yaml
 dependencies:
-  flutter_debounce_throttle_riverpod: ^1.0.3
+  flutter_debounce_throttle_riverpod: ^2.0.0
 ```
 
 ---
@@ -55,7 +55,7 @@ class SearchNotifier extends _$SearchNotifier {
 
   Future<void> onSearch(String query) async {
     state = SearchState.loading();
-    final result = await _limiter.debounceAsyncResult(
+    final result = await _limiter.debounceAsync(
       'search',
       () => api.search(query),
     );

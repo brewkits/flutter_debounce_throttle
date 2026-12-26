@@ -55,7 +55,7 @@ import 'package:riverpod/riverpod.dart';
 ///       'submit',
 ///       () async => api.submit(order),
 ///     );
-///     if (result != null) state = AsyncData(result);
+///     result.whenSuccess((saved) => state = AsyncData(saved));
 ///   }
 /// }
 /// ```

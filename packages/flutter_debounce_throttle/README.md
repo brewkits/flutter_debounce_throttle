@@ -2,7 +2,7 @@
 
 # flutter_debounce_throttle
 
-**Lifecycle-safe debounce, throttle, Token Bucket rate limiting & async concurrency control for Flutter**
+**Stop double submits and outdated search results in Flutter.**
 
 *Explicit `Executed` / `Dropped` results · Ready-to-use anti-spam widgets · 4 concurrency modes · Zero external dependencies*
 
@@ -27,7 +27,7 @@
 
 ```yaml
 dependencies:
-  flutter_debounce_throttle: ^2.4.7
+  flutter_debounce_throttle: ^3.0.0
 ```
 
 Companion packages in the same monorepo:
@@ -39,7 +39,7 @@ Companion packages in the same monorepo:
 
 ## The Honest API — No Silent Failures
 
-Most utilities return `void`, hiding whether an operation actually ran or was throttled away. `ThrottlerResult` and `DebounceResult` tell the caller, and `when` asks for both branches:
+If a limiter only returns `void`, the caller cannot know that an action was dropped. Here every async call returns a `ThrottlerResult` or a `DebounceResult`, and `when` asks for both branches:
 
 ```dart
 final throttler = ConcurrentAsyncThrottler();
@@ -97,15 +97,17 @@ class SearchController with ChangeNotifier, EventLimiterMixin {
   List<User> results = [];
 
   Future<void> onSearch(String text) async {
-    final users = await debounceAsync('search', () => api.search(text));
-    if (users == null) return; // a newer search took over, or disposed
-    results = users;
-    notifyListeners();
+    final found = await debounceAsync('search', () => api.search(text));
+    // Not called if a newer search took over, or after dispose.
+    found.whenSuccess((users) {
+      results = users;
+      notifyListeners();
+    });
   }
 
   @override
   void dispose() {
-    cancelAll();
+    disposeLimiters();
     super.dispose();
   }
 }

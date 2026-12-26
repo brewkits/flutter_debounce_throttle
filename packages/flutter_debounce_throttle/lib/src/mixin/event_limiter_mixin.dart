@@ -9,7 +9,7 @@ import 'package:meta/meta.dart';
 /// Works with any class: ChangeNotifier, GetxController, Cubit, MobX Store,
 /// and even Dart Server controllers.
 ///
-/// **NEW in v2.3.0:** Auto-cleanup is enabled by default with a 10-minute TTL
+/// Auto-cleanup is enabled by default with a 10-minute TTL
 /// to prevent memory leaks when using dynamic IDs. Limiters unused for 10+ minutes
 /// are automatically removed when count exceeds 100.
 ///
@@ -60,7 +60,7 @@ import 'package:meta/meta.dart';
 ///   @override
 ///   void onClose() {
 ///     _cleanup.cancel();
-///     cancelAll();
+///     disposeLimiters();
 ///     super.onClose();
 ///   }
 /// }
@@ -81,16 +81,16 @@ import 'package:meta/meta.dart';
 ///     _isLoading = true;
 ///     notifyListeners();
 ///
-///     final users = await debounceAsync('search', () => api.search(text));
-///     if (users == null) return; // a newer search took over, or disposed
-///     _results = users;
+///     final result = await debounceAsync('search', () => api.search(text));
+///     if (result.isCancelled) return; // a newer search took over, or disposed
+///     _results = result.value!;
 ///     _isLoading = false;
 ///     notifyListeners();
 ///   }
 ///
 ///   @override
 ///   void dispose() {
-///     cancelAll(); // IMPORTANT: Always call this!
+///     disposeLimiters(); // IMPORTANT: Always call this!
 ///     super.dispose();
 ///   }
 /// }
@@ -104,15 +104,15 @@ import 'package:meta/meta.dart';
 ///
 ///   Future<void> onSearch(String text) async {
 ///     isLoading.value = true;
-///     final users = await debounceAsync('search', () => api.search(text));
-///     if (users == null) return; // a newer search took over, or closed
-///     results.value = users;
+///     final result = await debounceAsync('search', () => api.search(text));
+///     if (result.isCancelled) return; // a newer search took over, or closed
+///     results.value = result.value!;
 ///     isLoading.value = false;
 ///   }
 ///
 ///   @override
 ///   void onClose() {
-///     cancelAll();
+///     disposeLimiters();
 ///     super.onClose();
 ///   }
 /// }
@@ -128,16 +128,16 @@ import 'package:meta/meta.dart';
 ///   // Awaited, because emit() must not be used after the handler returns.
 ///   Future<void> _onQueryChanged(SearchQueryChanged event, Emitter emit) async {
 ///     emit(SearchLoading());
-///     final results = await debounceAsync(
+///     final result = await debounceAsync(
 ///       'search',
 ///       () => api.search(event.query),
 ///     );
-///     if (results != null) emit(SearchLoaded(results));
+///     result.whenSuccess((users) => emit(SearchLoaded(users)));
 ///   }
 ///
 ///   @override
 ///   Future<void> close() {
-///     cancelAll();
+///     disposeLimiters();
 ///     return super.close();
 ///   }
 /// }
@@ -161,7 +161,7 @@ import 'package:meta/meta.dart';
 ///   }
 ///
 ///   void shutdown() {
-///     cancelAll();
+///     disposeLimiters();
 ///   }
 /// }
 /// ```

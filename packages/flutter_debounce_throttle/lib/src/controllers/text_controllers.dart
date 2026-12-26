@@ -205,7 +205,9 @@ class AsyncDebouncedTextController<T> {
       }
     } catch (error, stackTrace) {
       _setLoadingState(false);
-      onError?.call(error, stackTrace);
+      // Without a handler it is an uncaught error, not a silent one.
+      if (onError == null) rethrow;
+      onError!(error, stackTrace);
     }
   }
 

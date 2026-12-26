@@ -4,7 +4,7 @@
 
 **Debounce, throttle, Token Bucket rate limiting, batching & async concurrency control for pure Dart**
 
-*Servers (Serverpod, Dart Frog), CLI tools & shared domain layers · Distributed Redis adapter · Explicit `Executed` / `Dropped` results · Zero Flutter dependency*
+*Servers (Serverpod, Dart Frog), CLI tools & shared domain layers · Redis store as a separate package · Explicit `Executed` / `Dropped` results · Zero Flutter dependency*
 
 [![pub.dev](https://img.shields.io/pub/v/dart_debounce_throttle?style=flat-square&color=02569B&label=pub.dev)](https://pub.dev/packages/dart_debounce_throttle)
 [![pub points](https://img.shields.io/pub/points/dart_debounce_throttle?style=flat-square&color=0D9488&label=pub%20points)](https://pub.dev/packages/dart_debounce_throttle/score)
@@ -20,7 +20,7 @@
 
 ```yaml
 dependencies:
-  dart_debounce_throttle: ^2.4.7
+  dart_debounce_throttle: ^3.0.0
 ```
 
 ---
@@ -81,6 +81,7 @@ debouncer(() => refreshCache());
 | `ConcurrentAsyncThrottler` | 4 concurrency strategies (`drop`, `replace`, `enqueue`, `keepLatest`) |
 | `AsyncDebouncer` | Debounces async work and ignores the results of superseded calls |
 | `AsyncThrottler` | Locks async execution with configurable timeout guards |
+| `EventLimiterGroup` | All of these by ID: `group.debounce('search', ...)` |
 | `Debouncer` / `Throttler` | Synchronous leading/trailing-edge traffic control |
 | `HighFrequencyThrottler` | Timestamp-gated throttling without `Timer` allocation overhead |
 | **Stream Extensions** | Idiomatic `.debounce()` and `.throttle()` operators on any `Stream<T>` |

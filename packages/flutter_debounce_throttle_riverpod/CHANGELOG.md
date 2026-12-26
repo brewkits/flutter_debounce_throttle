@@ -1,3 +1,17 @@
+## 2.0.0
+
+See the [migration guide](https://github.com/brewkits/flutter_debounce_throttle/blob/main/MIGRATION_GUIDE.md#from-2x-to-30).
+
+### Breaking
+- `debounceAsync` returns a `DebounceResult` instead of `T?`, and `throttleAsync` a `ThrottlerResult`. **`if (result == null)` still compiles, but is never true.**
+
+### Changed
+- Limiters with changing IDs are cleaned up automatically, as in `EventLimiterMixin`.
+- `isActive` is also true while the action of an async debounce is running.
+
+### Deprecated
+- `debounceAsyncResult`: use `debounceAsync`, which returns the same.
+
 ## 1.0.3
 
 ### Fixed
