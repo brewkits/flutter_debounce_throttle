@@ -76,7 +76,7 @@ debouncer(() => refreshCache());
 | Class | Use Case |
 | :--- | :--- |
 | `RateLimiter` | Token Bucket algorithm for burst-tolerant API rate control |
-| `DistributedRateLimiter` | Rate limiting with shared state in Redis or a custom store. Not atomic across servers: use the Lua script example for strict limits |
+| `DistributedRateLimiter` | Rate limit shared by several servers, in Redis ([`dart_debounce_throttle_redis`](https://pub.dev/packages/dart_debounce_throttle_redis)) or your own store |
 | `BatchThrottler` | Aggregates high-frequency events into bounded batch executions |
 | `ConcurrentAsyncThrottler` | 4 concurrency strategies (`drop`, `replace`, `enqueue`, `keepLatest`) |
 | `AsyncDebouncer` | Debounces async work and ignores the results of superseded calls |

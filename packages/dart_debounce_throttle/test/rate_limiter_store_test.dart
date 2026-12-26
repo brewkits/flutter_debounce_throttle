@@ -1,200 +1,140 @@
 // Tests for RateLimiterStore, DistributedRateLimiter, and storage implementations.
 
+import 'dart:async';
+
 import 'package:dart_debounce_throttle/dart_debounce_throttle.dart';
 import 'package:test/test.dart';
 
 import 'support/virtual_time.dart';
 
 void main() {
-  group('RateLimiterState', () {
-    test('creates state with correct values', () {
-      const state = RateLimiterState(
-        tokens: 10.5,
-        lastRefillMicroseconds: 123456,
+  group('RateLimitRequest.apply', () {
+    final now = DateTime.fromMicrosecondsSinceEpoch(5000000);
+    RateLimitRequest take(int tokens) => RateLimitRequest(
+          key: 'k',
+          tokens: tokens,
+          maxTokens: 10,
+          refillRate: 2,
+          refillInterval: const Duration(seconds: 1),
+        );
+    RateLimiterState state(double tokens, {int secondsAgo = 0}) =>
+        RateLimiterState(
+          tokens: tokens,
+          lastRefillMicroseconds: 5000000 - secondsAgo * 1000000,
+        );
+
+    // current state, tokens to take, taken?, tokens left
+    for (final (current, tokens, acquired, left) in [
+      (null, 1, true, 9.0), // a new bucket is full
+      (null, 11, false, 10.0), // more than the bucket can hold
+      (state(3), 3, true, 0.0),
+      (state(2.9), 3, false, 2.9), // no partial take
+      (state(0, secondsAgo: 2), 1, true, 3.0), // 2 tokens per second
+      (state(9, secondsAgo: 60), 0, true, 10.0), // never above maxTokens
+      (state(2, secondsAgo: -60), 1, true, 1.0), // clock set back
+    ]) {
+      test('$current, take $tokens', () {
+        final (next, result) = take(tokens).apply(current, now: now);
+        expect(result.acquired, acquired);
+        expect(result.remainingTokens, closeTo(left, 1e-9));
+        expect(next.tokens, result.remainingTokens);
+        expect(next.lastRefillMicroseconds, 5000000);
+      });
+    }
+
+    test('toString shows the values', () {
+      expect('${state(8.2)}', contains('8.2'));
+      expect(
+        '${const RateLimitResult(acquired: true, remainingTokens: 4)}',
+        allOf(contains('true'), contains('4')),
       );
-
-      expect(state.tokens, 10.5);
-      expect(state.lastRefillMicroseconds, 123456);
-    });
-
-    test('converts to/from list correctly', () {
-      const original = RateLimiterState(
-        tokens: 7.3,
-        lastRefillMicroseconds: 999999,
-      );
-
-      final list = original.toList();
-      expect(list, [7.3, 999999]);
-
-      final restored = RateLimiterState.fromList(list);
-      expect(restored.tokens, 7.3);
-      expect(restored.lastRefillMicroseconds, 999999);
-    });
-
-    test('fromList handles empty list', () {
-      final state = RateLimiterState.fromList([]);
-      expect(state.tokens, 0);
-      expect(state.lastRefillMicroseconds, 0);
-    });
-
-    test('fromList handles partial list', () {
-      final state = RateLimiterState.fromList([5.5]);
-      expect(state.tokens, 5.5);
-      expect(state.lastRefillMicroseconds, 0);
-    });
-
-    test('toString works correctly', () {
-      const state = RateLimiterState(
-        tokens: 8.2,
-        lastRefillMicroseconds: 111222,
-      );
-
-      expect(state.toString(), contains('8.2'));
-      expect(state.toString(), contains('111222'));
     });
   });
 
-  group('InMemoryRateLimiterStore', () {
-    late InMemoryRateLimiterStore store;
+  test('AsyncInMemoryRateLimiterStore: clearState and clearAll', () async {
+    final store = AsyncInMemoryRateLimiterStore();
+    DistributedRateLimiter limiter(String key) => DistributedRateLimiter(
+          key: key,
+          store: store,
+          maxTokens: 1,
+          refillInterval: const Duration(hours: 1),
+        );
+    for (final key in ['a', 'b', 'c']) {
+      expect(await limiter(key).tryAcquire(), isTrue);
+    }
+    expect(await limiter('peek').availableTokens, 1);
+    expect((store.keyCount, store.containsKey('peek')), (3, false));
 
-    setUp(() {
-      store = InMemoryRateLimiterStore();
-    });
-
-    test('fetchState returns initial state for new key', () {
-      final state = store.fetchState('user-123');
-      expect(state.tokens, 0);
-      expect(state.lastRefillMicroseconds, 0);
-    });
-
-    test('saveState and fetchState work correctly', () {
-      const state = RateLimiterState(
-        tokens: 15.5,
-        lastRefillMicroseconds: 555555,
-      );
-
-      store.saveState('user-123', state);
-      final fetched = store.fetchState('user-123');
-
-      expect(fetched.tokens, 15.5);
-      expect(fetched.lastRefillMicroseconds, 555555);
-    });
-
-    test('clearState removes key', () {
-      const state = RateLimiterState(tokens: 10, lastRefillMicroseconds: 123);
-      store.saveState('user-123', state);
-      expect(store.containsKey('user-123'), true);
-
-      store.clearState('user-123');
-      expect(store.containsKey('user-123'), false);
-
-      final fetched = store.fetchState('user-123');
-      expect(fetched.tokens, 0);
-      expect(fetched.lastRefillMicroseconds, 0);
-    });
-
-    test('clearAll removes all keys', () {
-      store.saveState('user-1',
-          const RateLimiterState(tokens: 10, lastRefillMicroseconds: 123));
-      store.saveState('user-2',
-          const RateLimiterState(tokens: 20, lastRefillMicroseconds: 456));
-      store.saveState('user-3',
-          const RateLimiterState(tokens: 30, lastRefillMicroseconds: 789));
-
-      expect(store.keyCount, 3);
-
-      store.clearAll();
-      expect(store.keyCount, 0);
-    });
-
-    test('keyCount tracks number of keys', () {
-      expect(store.keyCount, 0);
-
-      store.saveState(
-          'key1', const RateLimiterState(tokens: 1, lastRefillMicroseconds: 1));
-      expect(store.keyCount, 1);
-
-      store.saveState(
-          'key2', const RateLimiterState(tokens: 2, lastRefillMicroseconds: 2));
-      expect(store.keyCount, 2);
-
-      store.clearState('key1');
-      expect(store.keyCount, 1);
-    });
-
-    test('containsKey checks key existence', () {
-      expect(store.containsKey('user-123'), false);
-
-      store.saveState('user-123',
-          const RateLimiterState(tokens: 10, lastRefillMicroseconds: 123));
-      expect(store.containsKey('user-123'), true);
-    });
-
-    test('multiple keys are independent', () {
-      store.saveState('user-1',
-          const RateLimiterState(tokens: 10, lastRefillMicroseconds: 100));
-      store.saveState('user-2',
-          const RateLimiterState(tokens: 20, lastRefillMicroseconds: 200));
-
-      final state1 = store.fetchState('user-1');
-      final state2 = store.fetchState('user-2');
-
-      expect(state1.tokens, 10);
-      expect(state1.lastRefillMicroseconds, 100);
-      expect(state2.tokens, 20);
-      expect(state2.lastRefillMicroseconds, 200);
-    });
+    await store.clearState('a');
+    expect(await limiter('a').canAcquire, isTrue);
+    expect(await limiter('b').canAcquire, isFalse);
+    await store.clearAll();
+    expect(store.keyCount, 0);
   });
 
-  group('AsyncInMemoryRateLimiterStore', () {
-    late AsyncInMemoryRateLimiterStore store;
+  group('storage failures', () {
+    DistributedRateLimiter limiter(
+      Future<RateLimitResult> Function() answer, {
+      StoreFailurePolicy? policy,
+      Duration? timeout = const Duration(milliseconds: 50),
+      List<Object>? errors,
+    }) =>
+        DistributedRateLimiter(
+          key: 'k',
+          store: _StubStore(answer),
+          maxTokens: 5,
+          onStoreFailure: policy ?? StoreFailurePolicy.allow,
+          storeTimeout: timeout,
+          onError: errors == null ? null : (e, _) => errors.add(e),
+        );
+    Future<RateLimitResult> down() async => throw StateError('down');
+    Future<RateLimitResult> hangs() => Completer<RateLimitResult>().future;
 
-    setUp(() {
-      store = AsyncInMemoryRateLimiterStore();
-    });
+    for (final (name, answer, error) in [
+      ('error', down, isStateError),
+      ('no answer', hangs, isA<TimeoutException>()),
+    ]) {
+      testVirtual('$name: allowed by default, and reported', () async {
+        final errors = <Object>[];
+        final l = limiter(answer, errors: errors);
+        expect(await l.tryAcquire(), isTrue);
+        expect(await l.availableTokens, 5);
+        expect(await l.timeUntilNextToken, Duration.zero);
+        expect(errors, [error, error, error]);
+      });
 
-    test('fetchState returns initial state for new key', () async {
-      final state = await store.fetchState('user-123');
-      expect(state.tokens, 0);
-      expect(state.lastRefillMicroseconds, 0);
-    });
+      testVirtual('$name: rejected with StoreFailurePolicy.deny', () async {
+        final l = limiter(answer, policy: StoreFailurePolicy.deny);
+        expect(await l.tryAcquire(), isFalse);
+        expect(await l.canAcquire, isFalse);
+        expect(await l.timeUntilNextToken, const Duration(seconds: 1));
+      });
+    }
 
-    test('saveState and fetchState work correctly', () async {
-      const state = RateLimiterState(
-        tokens: 25.7,
-        lastRefillMicroseconds: 777777,
+    testVirtual('storeTimeout: null waits', () async {
+      final l = limiter(
+        () => Future.delayed(
+          const Duration(minutes: 1),
+          () => const RateLimitResult(acquired: false, remainingTokens: 0),
+        ),
+        timeout: null,
       );
-
-      await store.saveState('user-123', state);
-      final fetched = await store.fetchState('user-123');
-
-      expect(fetched.tokens, 25.7);
-      expect(fetched.lastRefillMicroseconds, 777777);
+      expect(await l.tryAcquire(), isFalse);
     });
 
-    test('clearState removes key', () async {
-      const state = RateLimiterState(tokens: 10, lastRefillMicroseconds: 123);
-      await store.saveState('user-123', state);
-      expect(store.containsKey('user-123'), true);
-
-      await store.clearState('user-123');
-      expect(store.containsKey('user-123'), false);
-
-      final fetched = await store.fetchState('user-123');
-      expect(fetched.tokens, 0);
-      expect(fetched.lastRefillMicroseconds, 0);
+    test('failures reach the global logger', () async {
+      addTearDown(DebounceThrottleConfig.reset);
+      final messages = <String>[];
+      DebounceThrottleConfig.init(
+        logLevel: LogLevel.error,
+        logHandler: (_, message, __, ___) => messages.add(message),
+      );
+      await limiter(down).tryAcquire();
+      expect(messages.single, contains('storage failed'));
     });
 
-    test('clearAll removes all keys', () async {
-      await store.saveState('user-1',
-          const RateLimiterState(tokens: 10, lastRefillMicroseconds: 123));
-      await store.saveState('user-2',
-          const RateLimiterState(tokens: 20, lastRefillMicroseconds: 456));
-
-      expect(store.keyCount, 2);
-
-      await store.clearAll();
-      expect(store.keyCount, 0);
+    test('reset lets the error out', () async {
+      await expectLater(limiter(down).reset(), throwsStateError);
     });
   });
 
@@ -418,7 +358,7 @@ void main() {
       expect(await limiter.availableTokens, 10);
     });
 
-    test('dispose clears state from store', () async {
+    test('reset clears state from store', () async {
       final limiter = DistributedRateLimiter(
         key: 'user-123',
         store: store,
@@ -430,7 +370,7 @@ void main() {
       await limiter.tryAcquire();
       expect(store.containsKey('user-123'), true);
 
-      await limiter.dispose();
+      await limiter.reset();
       expect(store.containsKey('user-123'), false);
     });
 
@@ -546,45 +486,28 @@ void main() {
       expect(limiter1.availableTokens, completion(1));
     });
 
-    testVirtual('prevents race conditions with parallel tryAcquire', () async {
-      final slowStore = _SlowStore(const Duration(milliseconds: 10));
-      const maxTokens = 10;
+    test('parallel calls never take more than maxTokens', () async {
       final limiter = DistributedRateLimiter(
         key: 'race-key',
-        store: slowStore,
-        maxTokens: maxTokens,
-        refillRate: 1,
+        store: store,
+        maxTokens: 10,
         refillInterval: const Duration(hours: 1),
       );
-
-      // Try to acquire 1 token, 20 times in parallel.
-      // Serialization should ensure only 10 succeed.
-      final results = await Future.wait(
-        List.generate(20, (_) => limiter.tryAcquire(1)),
-      );
-
-      final successCount = results.where((r) => r).length;
-      final state = await slowStore.fetchState('race-key');
-
-      expect(successCount, equals(maxTokens));
-      expect(state.tokens, closeTo(0, 0.001));
+      final results =
+          await Future.wait(List.generate(20, (_) => limiter.tryAcquire()));
+      expect(results.where((r) => r), hasLength(10));
     });
   });
 }
 
-class _SlowStore extends AsyncInMemoryRateLimiterStore {
-  final Duration delay;
-  _SlowStore(this.delay);
+class _StubStore implements AsyncRateLimiterStore {
+  _StubStore(this.answer);
+
+  final Future<RateLimitResult> Function() answer;
 
   @override
-  Future<RateLimiterState> fetchState(String key) async {
-    await Future.delayed(delay);
-    return super.fetchState(key);
-  }
+  Future<RateLimitResult> tryAcquire(RateLimitRequest request) => answer();
 
   @override
-  Future<void> saveState(String key, RateLimiterState state) async {
-    await Future.delayed(delay);
-    return super.saveState(key, state);
-  }
+  Future<void> clearState(String key) => answer();
 }

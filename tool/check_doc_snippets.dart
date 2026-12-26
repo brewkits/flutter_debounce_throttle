@@ -16,6 +16,7 @@ const _documents = [
   'docs/BEST_PRACTICES.md',
   'docs/COMPARISON.md',
   'packages/dart_debounce_throttle/README.md',
+  'packages/dart_debounce_throttle_redis/README.md',
   'packages/flutter_debounce_throttle/README.md',
   'packages/flutter_debounce_throttle_hooks/README.md',
   'packages/flutter_debounce_throttle_riverpod/README.md',

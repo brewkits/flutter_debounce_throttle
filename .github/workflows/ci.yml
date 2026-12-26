@@ -21,6 +21,14 @@ jobs:
   test:
     name: Format, analyze, test
     runs-on: ubuntu-latest
+    services:
+      redis:
+        image: redis:7
+        ports: ["6379:6379"]
+        options: --health-cmd "redis-cli ping" --health-interval 2s --health-retries 20
+    env:
+      # Without it the Redis tests are skipped, and coverage fails.
+      REDIS_PORT: "6379"
     steps:
       - uses: actions/checkout@v5
       - uses: subosito/flutter-action@v2
@@ -35,7 +43,7 @@ jobs:
       - run: dart tool/check_doc_snippets.dart
       # Runs every test and fails below 95% line coverage.
       - run: |
-          for package in dart_debounce_throttle flutter_debounce_throttle \
+          for package in dart_debounce_throttle dart_debounce_throttle_redis flutter_debounce_throttle \
               flutter_debounce_throttle_hooks flutter_debounce_throttle_riverpod; do
             tool/check_coverage.sh "$package"
           done

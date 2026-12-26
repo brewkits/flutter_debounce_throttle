@@ -139,6 +139,7 @@ flutter_debounce_throttle/         ← Monorepo root
 │   ├── flutter_debounce_throttle/ ← Flutter integration (widgets, mixin)
 │   ├── flutter_debounce_throttle_hooks/  ← Optional flutter_hooks integration
 │   ├── flutter_debounce_throttle_riverpod/  ← Optional Riverpod integration
+│   ├── dart_debounce_throttle_redis/    ← Redis store for servers
 │   └── flutter_debounce_throttle_core/  ← Deprecated (renamed to dart_*)
 ├── tool/                          ← Checks that CI runs
 ├── example/                       ← Flutter demo app
