@@ -1,5 +1,8 @@
 ## Unreleased
 
+### Fixed
+- `useThrottledValue` always ends on the latest value; it used to miss the last change of a burst.
+
 ### Changed
 - The minimum Flutter version is now declared as 3.32.0, which is what `flutter_hooks ^0.21.3` requires.
 

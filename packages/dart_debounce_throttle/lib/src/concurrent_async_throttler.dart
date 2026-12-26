@@ -79,6 +79,12 @@ class ConcurrentAsyncThrottler {
   // item stops instead of competing with the loop started afterwards.
   int _queueGeneration = 0;
   int _latestCallId = 0;
+
+  // The maxDuration passed by the caller; null if they left the default. Only
+  // an explicit limit lets waiting calls overtake a slow one, because that
+  // gives up strict one-at-a-time execution.
+  final Duration? _explicitMaxDuration;
+  Timer? _stallTimer;
   CancellationToken? _replaceToken;
 
   ConcurrentAsyncThrottler({
@@ -92,7 +98,8 @@ class ConcurrentAsyncThrottler {
     void Function(Object error, StackTrace stackTrace)? onError,
     this.maxQueueSize,
     this.queueOverflowStrategy = QueueOverflowStrategy.dropNewest,
-  }) : _throttler = AsyncThrottler(
+  })  : _explicitMaxDuration = maxDuration,
+        _throttler = AsyncThrottler(
           maxDuration: maxDuration,
           debugMode: debugMode,
           name: name,
@@ -213,19 +220,20 @@ class ConcurrentAsyncThrottler {
           .debugLog('Processing queued item (${_queue.length} remaining)');
 
       var ran = false;
-      try {
-        await _throttler.call(() {
-          ran = true;
-          return queuedCall.callback();
-        });
-        queuedCall.completer.complete(
+      final settled = _throttler.call(() {
+        ran = true;
+        return queuedCall.callback();
+      }).then<void>(
+        (_) => queuedCall.completer.complete(
           ran ? ThrottlerResult.executed() : ThrottlerResult.dropped(),
-        );
-      } catch (e, stack) {
-        _throttler.debugLog('Queue processing error: $e');
-        queuedCall.completer.completeError(e, stack);
-        // Continue processing queue even if one item fails.
-      }
+        ),
+        onError: (Object e, StackTrace stack) {
+          // Continue processing queue even if one item fails.
+          _throttler.debugLog('Queue processing error: $e');
+          queuedCall.completer.completeError(e, stack);
+        },
+      );
+      await _settledOrTimedOut(settled);
     }
 
     // After a reset the flag belongs to the newer loop.
@@ -233,6 +241,23 @@ class ConcurrentAsyncThrottler {
 
     _isProcessingQueue = false;
     _throttler.debugLog('Queue processing complete');
+  }
+
+  /// Waits for [settled], but no longer than an explicit `maxDuration`.
+  Future<void> _settledOrTimedOut(Future<void> settled) {
+    final limit = _explicitMaxDuration;
+    if (limit == null) return settled;
+
+    final done = Completer<void>();
+    final timer = _stallTimer = Timer(limit, () {
+      _throttler.debugLog('Call exceeded maxDuration, moving on');
+      done.complete();
+    });
+    settled.whenComplete(() {
+      timer.cancel();
+      if (!done.isCompleted) done.complete();
+    });
+    return done.future;
   }
 
   /// Replace mode: Cancel current execution and start new one.
@@ -293,10 +318,16 @@ class ConcurrentAsyncThrottler {
       return _latestCallCompleter!.future;
     }
 
+    final running = _throttler.call(callback);
+    final limit = _explicitMaxDuration;
+    // Created after the throttler's own timer, so the lock is already free.
+    final timer = limit == null ? null : Timer(limit, _startPendingLatestCall);
+    _stallTimer = timer;
     try {
-      await _throttler.call(callback);
+      await running;
       return ThrottlerResult.executed();
     } finally {
+      timer?.cancel();
       _startPendingLatestCall();
     }
   }
@@ -359,6 +390,7 @@ class ConcurrentAsyncThrottler {
 
   /// Reset throttler state and complete all pending operations as dropped.
   void reset() {
+    _stallTimer?.cancel();
     _throttler.reset();
     for (final item in _queue) {
       item.completer.complete(ThrottlerResult.dropped());
@@ -377,6 +409,7 @@ class ConcurrentAsyncThrottler {
 
   /// Dispose and complete all pending operations as dropped.
   void dispose() {
+    _stallTimer?.cancel();
     _throttler.dispose();
     for (final item in _queue) {
       item.completer.complete(ThrottlerResult.dropped());

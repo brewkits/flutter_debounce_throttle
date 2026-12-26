@@ -1,6 +1,13 @@
 ## Unreleased
 
 ### Fixed
+- `ThrottledGestureDetector`: skipped pan, drag and scale updates are merged into the next one, so dragged items no longer lag behind the finger.
+- `DebouncedQueryBuilder` and `AsyncDebouncedTextController`: no longer stuck in the loading state when the result is `null`.
+- `DebouncedTextController` and `AsyncDebouncedTextController`: no stale call after typing back to the last reported text; moving the cursor no longer restarts the delay.
+- `AsyncThrottledCallbackBuilder`: an explicit `maxDuration` now unlocks the button. Without it the button stays locked until the action ends.
+- Widgets apply a changed `duration`, `maxDuration` or `mode` on rebuild.
+- `StreamDebounceListener`: `null` events are delivered, and a pending event is dropped when the stream changes.
+- `EventLimiterMixin`: a new `duration` for an existing ID is applied; the cleanup timer only runs above the threshold, so it no longer keeps disposed controllers alive; `cleanupInactive()` leaves running work alone.
 - `ThrottledGestureDetector`: each gesture is now allowed or blocked as a whole. `onTap` fires when `onTapDown` is also set, and `onLongPressEnd` is always paired with `onLongPressStart`.
 - `ThrottledGestureDetector`: changing `discreteDuration` or `continuousDuration` no longer throws `LateInitializationError`.
 - `ConcurrentAsyncThrottledBuilder`: `onSuccess` is no longer called for dropped calls.

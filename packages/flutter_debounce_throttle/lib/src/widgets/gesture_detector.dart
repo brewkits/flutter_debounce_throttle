@@ -53,6 +53,7 @@ class ThrottleDuration {
 /// - Drop-in replacement for [GestureDetector] with identical API
 /// - Automatic cleanup on dispose
 /// - Separate throttling for different event types
+/// - Skipped movement is merged into the next update, so deltas always add up
 /// - Each discrete gesture is allowed or blocked as a whole, so `onTapDown`,
 ///   `onTapUp` and `onTap` of one tap always arrive together
 ///
@@ -447,6 +448,62 @@ class _GestureGate {
   void dispose() => _window.dispose();
 }
 
+/// Throttles the updates of one movement gesture without losing distance.
+///
+/// Skipped updates are merged into the next one that is delivered, so the sum
+/// of the reported deltas always matches the real movement. Whatever is still
+/// held back when the gesture ends is delivered right before the end callback.
+class _MovementThrottle<D> {
+  _MovementThrottle(this._merge);
+
+  final D Function(D skipped, D next) _merge;
+  D? _skipped;
+
+  void update(HighFrequencyThrottler throttler, D details, void Function(D) f) {
+    final skipped = _skipped;
+    final merged = skipped == null ? details : _merge(skipped, details);
+    _skipped = merged;
+    throttler.call(() {
+      _skipped = null;
+      f(merged);
+    });
+  }
+
+  void flush(void Function(D)? f) {
+    final skipped = _skipped;
+    _skipped = null;
+    if (skipped != null) f?.call(skipped);
+  }
+
+  void clear() => _skipped = null;
+}
+
+DragUpdateDetails _mergeDrag(DragUpdateDetails a, DragUpdateDetails b) {
+  final primaryA = a.primaryDelta;
+  final primaryB = b.primaryDelta;
+  return DragUpdateDetails(
+    sourceTimeStamp: b.sourceTimeStamp,
+    delta: a.delta + b.delta,
+    primaryDelta:
+        primaryA == null || primaryB == null ? null : primaryA + primaryB,
+    globalPosition: b.globalPosition,
+    localPosition: b.localPosition,
+  );
+}
+
+ScaleUpdateDetails _mergeScale(ScaleUpdateDetails a, ScaleUpdateDetails b) =>
+    ScaleUpdateDetails(
+      focalPoint: b.focalPoint,
+      localFocalPoint: b.localFocalPoint,
+      scale: b.scale,
+      horizontalScale: b.horizontalScale,
+      verticalScale: b.verticalScale,
+      rotation: b.rotation,
+      pointerCount: b.pointerCount,
+      focalPointDelta: a.focalPointDelta + b.focalPointDelta,
+      sourceTimeStamp: b.sourceTimeStamp,
+    );
+
 class _ThrottledGestureDetectorState extends State<ThrottledGestureDetector> {
   // One gate per gesture kind: a tap-down that turns into a long press must not
   // use up the long press's window.
@@ -468,6 +525,11 @@ class _ThrottledGestureDetectorState extends State<ThrottledGestureDetector> {
     _secondaryLongPress,
     _forcePress,
   ];
+
+  final _verticalDrag = _MovementThrottle(_mergeDrag);
+  final _horizontalDrag = _MovementThrottle(_mergeDrag);
+  final _pan = _MovementThrottle(_mergeDrag);
+  final _scale = _MovementThrottle(_mergeScale);
 
   /// High-frequency throttler for continuous events (pan, scale, drag).
   late HighFrequencyThrottler _continuousThrottler;
@@ -506,19 +568,48 @@ class _ThrottledGestureDetectorState extends State<ThrottledGestureDetector> {
     super.dispose();
   }
 
-  /// Wrap continuous event callbacks (pan update, scale update, drag update).
+  /// Throttles updates that carry absolute values only, so skipping is safe.
   void Function(D)? _wrapContinuous<D>(
     void Function(D)? callback, {
-    _GestureGate? gate,
+    required _GestureGate gate,
   }) {
     if (callback == null) return null;
-    return (details) => _continuousThrottler.call(() {
-          if (gate == null) {
-            callback(details);
-          } else {
-            gate.run(() => callback(details));
-          }
-        });
+    return (details) =>
+        _continuousThrottler.call(() => gate.run(() => callback(details)));
+  }
+
+  void Function(D)? _wrapMovement<D>(
+    _MovementThrottle<D> movement,
+    void Function(D)? callback,
+  ) {
+    if (callback == null) return null;
+    return (details) =>
+        movement.update(_continuousThrottler, details, callback);
+  }
+
+  /// Delivers held-back movement before [onEnd].
+  void Function(E)? _wrapEnd<D, E>(
+    _MovementThrottle<D> movement,
+    void Function(D)? onUpdate,
+    void Function(E)? onEnd,
+  ) {
+    if (onUpdate == null) return onEnd;
+    return (details) {
+      movement.flush(onUpdate);
+      onEnd?.call(details);
+    };
+  }
+
+  VoidCallback? _wrapDragCancel(
+    _MovementThrottle<DragUpdateDetails> movement,
+    GestureDragUpdateCallback? onUpdate,
+    VoidCallback? onCancel,
+  ) {
+    if (onUpdate == null) return onCancel;
+    return () {
+      movement.clear();
+      onCancel?.call();
+    };
   }
 
   @override
@@ -675,25 +766,31 @@ class _ThrottledGestureDetectorState extends State<ThrottledGestureDetector> {
       // Vertical drag (no throttle start/end, throttle update)
       onVerticalDragDown: w.onVerticalDragDown,
       onVerticalDragStart: w.onVerticalDragStart,
-      onVerticalDragUpdate: _wrapContinuous(w.onVerticalDragUpdate),
-      onVerticalDragEnd: w.onVerticalDragEnd,
-      onVerticalDragCancel: w.onVerticalDragCancel,
+      onVerticalDragUpdate:
+          _wrapMovement(_verticalDrag, w.onVerticalDragUpdate),
+      onVerticalDragEnd:
+          _wrapEnd(_verticalDrag, w.onVerticalDragUpdate, w.onVerticalDragEnd),
+      onVerticalDragCancel: _wrapDragCancel(
+          _verticalDrag, w.onVerticalDragUpdate, w.onVerticalDragCancel),
       // Horizontal drag (no throttle start/end, throttle update)
       onHorizontalDragDown: w.onHorizontalDragDown,
       onHorizontalDragStart: w.onHorizontalDragStart,
-      onHorizontalDragUpdate: _wrapContinuous(w.onHorizontalDragUpdate),
-      onHorizontalDragEnd: w.onHorizontalDragEnd,
-      onHorizontalDragCancel: w.onHorizontalDragCancel,
+      onHorizontalDragUpdate:
+          _wrapMovement(_horizontalDrag, w.onHorizontalDragUpdate),
+      onHorizontalDragEnd: _wrapEnd(
+          _horizontalDrag, w.onHorizontalDragUpdate, w.onHorizontalDragEnd),
+      onHorizontalDragCancel: _wrapDragCancel(
+          _horizontalDrag, w.onHorizontalDragUpdate, w.onHorizontalDragCancel),
       // Pan (no throttle start/end, throttle update)
       onPanDown: w.onPanDown,
       onPanStart: w.onPanStart,
-      onPanUpdate: _wrapContinuous(w.onPanUpdate),
-      onPanEnd: w.onPanEnd,
-      onPanCancel: w.onPanCancel,
+      onPanUpdate: _wrapMovement(_pan, w.onPanUpdate),
+      onPanEnd: _wrapEnd(_pan, w.onPanUpdate, w.onPanEnd),
+      onPanCancel: _wrapDragCancel(_pan, w.onPanUpdate, w.onPanCancel),
       // Scale (no throttle start/end, throttle update)
       onScaleStart: w.onScaleStart,
-      onScaleUpdate: _wrapContinuous(w.onScaleUpdate),
-      onScaleEnd: w.onScaleEnd,
+      onScaleUpdate: _wrapMovement(_scale, w.onScaleUpdate),
+      onScaleEnd: _wrapEnd(_scale, w.onScaleUpdate, w.onScaleEnd),
       // Force press: start -> peak/updates -> end
       onForcePressStart: !hasForcePress
           ? null

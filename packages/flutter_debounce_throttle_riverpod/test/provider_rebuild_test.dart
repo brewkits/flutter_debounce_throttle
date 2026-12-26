@@ -40,4 +40,16 @@ void main() {
 
     expect(log, ['fresh']);
   });
+
+  test('a new duration for an existing ID is applied', () async {
+    final limiter = EventLimiterController.standalone();
+    addTearDown(limiter.dispose);
+    var calls = 0;
+
+    limiter.debounce('x', () => calls++, duration: const Duration(minutes: 1));
+    limiter.debounce('x', () => calls++, duration: Duration.zero);
+    await Future<void>.delayed(const Duration(milliseconds: 20));
+
+    expect(calls, 1);
+  });
 }

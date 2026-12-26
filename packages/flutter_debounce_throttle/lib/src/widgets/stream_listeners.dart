@@ -135,7 +135,6 @@ class StreamDebounceListener<T> extends StatefulWidget {
 class _StreamDebounceListenerState<T> extends State<StreamDebounceListener<T>> {
   StreamSubscription<T>? _subscription;
   late final Debouncer _debouncer;
-  T? _latestData;
 
   @override
   void initState() {
@@ -147,8 +146,13 @@ class _StreamDebounceListenerState<T> extends State<StreamDebounceListener<T>> {
   @override
   void didUpdateWidget(StreamDebounceListener<T> oldWidget) {
     super.didUpdateWidget(oldWidget);
+    if (oldWidget.duration != widget.duration) {
+      _debouncer.duration = widget.duration ?? Debouncer.defaultDuration;
+    }
     if (oldWidget.stream != widget.stream) {
       _unsubscribe();
+      // Whatever is pending belongs to the old stream.
+      _debouncer.cancel();
       _subscribe();
     }
   }
@@ -156,10 +160,9 @@ class _StreamDebounceListenerState<T> extends State<StreamDebounceListener<T>> {
   void _subscribe() {
     _subscription = widget.stream.listen(
       (data) {
-        _latestData = data;
         _debouncer.call(() {
-          if (mounted && _latestData != null) {
-            widget.onData(_latestData as T);
+          if (mounted) {
+            widget.onData(data);
           }
         });
       },
@@ -245,8 +248,13 @@ class _StreamThrottleListenerState<T> extends State<StreamThrottleListener<T>> {
   @override
   void didUpdateWidget(StreamThrottleListener<T> oldWidget) {
     super.didUpdateWidget(oldWidget);
+    if (oldWidget.duration != widget.duration) {
+      _throttler.duration = widget.duration ?? Throttler.defaultDuration;
+    }
     if (oldWidget.stream != widget.stream) {
       _unsubscribe();
+      // Whatever is pending belongs to the old stream.
+      _throttler.cancel();
       _subscribe();
     }
   }

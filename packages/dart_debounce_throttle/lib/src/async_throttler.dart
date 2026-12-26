@@ -88,6 +88,10 @@ class AsyncThrottler with EventLimiterLogging {
   bool _isLocked = false;
   Timer? _timeoutTimer;
 
+  // Identifies the call that owns the lock. A call that outlived its timeout
+  // or a reset() must not release a lock taken by a later call.
+  int _lockId = 0;
+
   AsyncThrottler({
     Duration? maxDuration,
     this.debugMode = false,
@@ -134,19 +138,14 @@ class AsyncThrottler with EventLimiterLogging {
     }
 
     _isLocked = true;
+    final lockId = ++_lockId;
     debugLog('AsyncThrottle locked');
 
-    Timer? localTimer;
     if (maxDuration != null) {
-      _timeoutTimer?.cancel();
-      localTimer = Timer(maxDuration!, () {
-        if (_timeoutTimer == localTimer) {
-          debugLog('AsyncThrottle timeout reached, auto-unlocking');
-          _timeoutTimer = null;
-          _isLocked = false;
-        }
+      _timeoutTimer = Timer(maxDuration!, () {
+        debugLog('AsyncThrottle timeout reached, auto-unlocking');
+        _unlock();
       });
-      _timeoutTimer = localTimer;
     }
 
     try {
@@ -172,14 +171,17 @@ class AsyncThrottler with EventLimiterLogging {
       }
       rethrow;
     } finally {
-      // Only unlock if timeout hasn't already unlocked and we still own the lock
-      if (_timeoutTimer != null && _timeoutTimer == localTimer) {
-        _timeoutTimer!.cancel();
-        _timeoutTimer = null;
-        _isLocked = false;
+      if (_isLocked && lockId == _lockId) {
+        _unlock();
         debugLog('AsyncThrottle unlocked');
       }
     }
+  }
+
+  void _unlock() {
+    _timeoutTimer?.cancel();
+    _timeoutTimer = null;
+    _isLocked = false;
   }
 
   /// Wraps callback for builders.
@@ -193,15 +195,9 @@ class AsyncThrottler with EventLimiterLogging {
 
   /// Reset throttler state, allowing immediate execution.
   void reset() {
-    _timeoutTimer?.cancel();
-    _timeoutTimer = null;
-    _isLocked = false;
+    _unlock();
     debugLog('AsyncThrottle reset');
   }
 
-  void dispose() {
-    _timeoutTimer?.cancel();
-    _timeoutTimer = null;
-    _isLocked = false;
-  }
+  void dispose() => _unlock();
 }

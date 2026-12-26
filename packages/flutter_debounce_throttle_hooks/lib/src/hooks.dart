@@ -256,7 +256,8 @@ T useDebouncedValue<T>(
 
 /// Hook for throttled value.
 ///
-/// Returns the throttled version of a value.
+/// Returns the throttled version of a value. The last value of a burst is
+/// delivered when the current window ends.
 ///
 /// **Example:**
 /// ```dart
@@ -281,14 +282,20 @@ T useThrottledValue<T>(
   Duration? duration,
 }) {
   final throttledValue = useState(value);
-  final throttler = useThrottler(duration: duration);
+  final effectiveDuration = duration ?? Throttler.defaultDuration;
+  // Leading + trailing, so the last value of a burst is always delivered.
+  final limiter = useMemoized(
+    () => ThrottleDebouncer(duration: effectiveDuration),
+    [effectiveDuration],
+  );
+  useEffect(() => limiter.dispose, [limiter]);
 
   useEffect(() {
-    throttler.call(() {
+    limiter.call(() {
       throttledValue.value = value;
     });
     return null;
-  }, [value]);
+  }, [value, limiter]);
 
   return throttledValue.value;
 }
