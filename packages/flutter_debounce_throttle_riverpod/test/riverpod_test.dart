@@ -385,6 +385,32 @@ void main() {
       provider.dispose();
     });
 
+    test('debounceAsyncResult still works as an alias', () async {
+      final ctrl = EventLimiterController.standalone();
+      // ignore: deprecated_member_use_from_same_package
+      final result = await ctrl.debounceAsyncResult(
+        'fetch',
+        () async => 1,
+        duration: const Duration(milliseconds: 1),
+      );
+      expect(result.value, 1);
+      ctrl.dispose();
+    });
+
+    test('cancelAll cancels, but keeps the controller usable', () async {
+      final ctrl = EventLimiterController.standalone();
+      final cancelled = ctrl.debounceAsync('fetch', () async => 1);
+      ctrl.cancelAll();
+      expect((await cancelled).isCancelled, true);
+      final next = await ctrl.debounceAsync(
+        'fetch',
+        () async => 2,
+        duration: const Duration(milliseconds: 1),
+      );
+      expect(next.value, 2);
+      ctrl.dispose();
+    });
+
     test('debounceAsync result.when() maps to correct branch', () async {
       final provider = _TestProvider();
       final ctrl = _controller(provider);
@@ -440,6 +466,18 @@ void main() {
   // ─── Async Throttle ───────────────────────────────────────────────────────
 
   group('EventLimiterController — throttleAsync', () {
+    test('reports executed and dropped calls', () async {
+      final ctrl = EventLimiterController.standalone();
+      final gate = Completer<void>();
+      final first = ctrl.throttleAsync('save', () => gate.future);
+      expect((await ctrl.throttleAsync('save', () async {})).isDropped, true);
+      gate.complete();
+      expect((await first).isExecuted, true);
+
+      ctrl.dispose();
+      expect((await ctrl.throttleAsync('save', () async {})).isDropped, true);
+    });
+
     testVirtual('first call executes, concurrent calls are ignored', () async {
       final provider = _TestProvider();
       final ctrl = _controller(provider);
