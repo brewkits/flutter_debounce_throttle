@@ -1,3 +1,14 @@
+## 3.0.0 - unreleased
+
+Every async call now says what happened to it, and errors are no longer silent. The details are in the changelog of each package; the steps are in the [migration guide](MIGRATION_GUIDE.md#from-2x-to-30).
+
+Versions: `dart_debounce_throttle`, `flutter_debounce_throttle` and `flutter_debounce_throttle_hooks` 3.0.0, `flutter_debounce_throttle_riverpod` 2.0.0, and the new `dart_debounce_throttle_redis` 1.0.0.
+
+- **Results:** all async limiters return a `ThrottlerResult` or a `DebounceResult`.
+- **Errors:** without `onError` they are reported as uncaught instead of being swallowed.
+- **Rate limits across servers:** atomic in Redis, and you choose what happens while Redis is down.
+- **One engine:** `EventLimiterGroup` works in plain Dart and drives the mixin and the Riverpod controller.
+
 ## 2.4.7 - 2026-12-26
 
 Bug-fix release for all packages, with no breaking API changes. The details are in the changelog of each package.
