@@ -53,7 +53,7 @@
 //
 //   @override
 //   void dispose() {
-//     cancelAllLimiters(); // IMPORTANT: Always call this!
+//     disposeLimiters(); // IMPORTANT: Always call this!
 //     super.dispose();
 //   }
 // }

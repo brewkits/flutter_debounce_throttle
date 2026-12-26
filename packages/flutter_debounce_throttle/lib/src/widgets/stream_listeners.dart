@@ -5,6 +5,14 @@ import 'dart:async';
 import 'package:flutter/widgets.dart';
 import 'package:dart_debounce_throttle/dart_debounce_throttle.dart';
 
+/// Without a handler it is an uncaught error, not a silent one.
+void _reportError(
+  void Function(Object, StackTrace)? onError,
+  Object error,
+  StackTrace stackTrace,
+) =>
+    (onError ?? Zone.current.handleUncaughtError)(error, stackTrace);
+
 /// Safe stream listener with auto-cancel on dispose.
 ///
 /// Automatically cancels subscription when widget unmounts.
@@ -15,7 +23,7 @@ import 'package:dart_debounce_throttle/dart_debounce_throttle.dart';
 /// StreamSafeListener<int>(
 ///   stream: myStream,
 ///   onData: (data) => setState(() => _value = data),
-///   onError: (error) => showError(error),
+///   onError: (error, stackTrace) => showError(error),
 ///   child: Text('Value: $_value'),
 /// )
 /// ```
@@ -65,9 +73,7 @@ class _StreamSafeListenerState<T> extends State<StreamSafeListener<T>> {
         }
       },
       onError: (Object error, StackTrace stackTrace) {
-        if (mounted) {
-          widget.onError?.call(error, stackTrace);
-        }
+        if (mounted) _reportError(widget.onError, error, stackTrace);
       },
       onDone: () {
         if (mounted) {
@@ -167,9 +173,7 @@ class _StreamDebounceListenerState<T> extends State<StreamDebounceListener<T>> {
         });
       },
       onError: (Object error, StackTrace stackTrace) {
-        if (mounted) {
-          widget.onError?.call(error, stackTrace);
-        }
+        if (mounted) _reportError(widget.onError, error, stackTrace);
       },
       onDone: () {
         if (mounted) {
@@ -269,9 +273,7 @@ class _StreamThrottleListenerState<T> extends State<StreamThrottleListener<T>> {
         });
       },
       onError: (Object error, StackTrace stackTrace) {
-        if (mounted) {
-          widget.onError?.call(error, stackTrace);
-        }
+        if (mounted) _reportError(widget.onError, error, stackTrace);
       },
       onDone: () {
         if (mounted) {

@@ -1,3 +1,27 @@
+## 3.0.0
+
+See the [migration guide](https://github.com/brewkits/flutter_debounce_throttle/blob/main/MIGRATION_GUIDE.md#from-2x-to-30).
+
+### Breaking
+- `AsyncDebouncer.call()` returns a `DebounceResult` instead of `T?`. **`if (result == null)` still compiles, but is never true**: use `isCancelled`, `when` or `whenSuccess`.
+- `AsyncThrottler.call()` returns a `ThrottlerResult` instead of nothing.
+- `DebounceResult.when` and `whenSuccess` pass a `T` instead of a `T?`.
+- `Debouncer` without `onError` reports errors to the current zone as uncaught. They used to be only logged. **A plain Dart program outside `runZonedGuarded` ends on such an error.**
+- `AsyncRateLimiterStore` has one atomic `tryAcquire` instead of `fetchState` and `saveState`.
+- `RedisRateLimiterStore` moved to the package `dart_debounce_throttle_redis` and is now atomic.
+- `DistributedRateLimiter` handles errors of its store itself: it allows the call by default, also for your own stores, whose errors used to reach the caller. It waits at most 1 second for the store (`storeTimeout`).
+- Removed: `MemcachedRateLimiterStore` (it could not be atomic), `RateLimiterStore` and `InMemoryRateLimiterStore` (nothing used them), `RateLimiterState.fromList` and `toList`.
+- Removed, deprecated since 2.x: `AsyncDebouncer.run`, `BatchThrottler.add`, `useEpochTime`.
+
+### Added
+- `EventLimiterGroup`: debounce and throttle by ID in any Dart program.
+- `DistributedRateLimiter.onStoreFailure`, `storeTimeout` and `onError`.
+- `RateLimitRequest.apply`: the token bucket calculation, for your own stores.
+
+### Deprecated
+- `AsyncDebouncer.callWithResult`: use `call`.
+- `DistributedRateLimiter.dispose`: it fills the bucket for all servers, so it is now called `reset`.
+
 ## 2.4.7
 
 ### Fixed
