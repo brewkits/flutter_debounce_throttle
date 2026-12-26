@@ -80,7 +80,7 @@ void main() {
       await tester.pump(_ms * 20);
 
       expect(controller.cleanupInactive(), 1);
-      expect(controller.testThrottlersLastUsed, contains('y'));
+      expect(controller.isLimiterActive('y'), isTrue);
       await tester.pump(_ms * 100);
       expect(result, 'done');
       controller.cancelAll();

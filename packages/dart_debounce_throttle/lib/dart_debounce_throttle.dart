@@ -84,6 +84,9 @@ export 'src/async_throttler.dart';
 export 'src/concurrent_async_throttler.dart';
 export 'src/throttler_result.dart';
 
+// Limiters by ID
+export 'src/event_limiter_group.dart';
+
 // Utilities
 export 'src/batch_throttler.dart';
 export 'src/cancellation_token.dart';
