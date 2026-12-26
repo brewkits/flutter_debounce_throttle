@@ -6,7 +6,7 @@
 - `Throttler`: with `resetOnError` and `onError` set, a failed callback no longer locks the throttler again.
 - `ThrottleDebouncer`: no longer locked forever after the trailing callback throws.
 - `AsyncDebouncer`: with `resetOnError`, the failure of a superseded call no longer cancels the newer one, whose future then never completed.
-- `AsyncThrottler`: works with `maxDuration = null`, and a call that outlived its timeout no longer releases the lock of a later call.
+- `AsyncThrottler`: works with `maxDuration = null`, and a call that outlived its timeout no longer releases the lock of a later call, also not when it fails with `resetOnError`.
 - `Stream.throttle`: works again when a broadcast stream is re-listened to within the throttle window.
 - `DebounceThrottleConfig.init(limiterAutoCleanupTTL: null)` turns auto-cleanup off, as documented.
 - `RateLimiter` and `DistributedRateLimiter`: negative token counts throw a `RangeError`; they used to add tokens.

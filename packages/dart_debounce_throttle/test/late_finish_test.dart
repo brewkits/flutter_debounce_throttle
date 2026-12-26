@@ -62,4 +62,25 @@ void main() {
       });
     });
   }
+
+  test('AsyncThrottler: a late error does not free the lock of a newer call',
+      () {
+    fakeAsync((async) {
+      final throttler = AsyncThrottler(
+        maxDuration: _ms * 50,
+        resetOnError: true,
+        onError: (_, __) {},
+      );
+      throttler.call(() async {
+        await Future<void>.delayed(_ms * 80);
+        throw StateError('late');
+      }).ignore();
+      async.elapse(_ms * 60);
+      throttler.call(() => Future<void>.delayed(_ms * 40));
+      async.elapse(_ms * 30); // the first call has failed by now
+      expect(throttler.isLocked, isTrue);
+      async.elapse(_ms * 20);
+      expect(throttler.isLocked, isFalse);
+    });
+  });
 }
