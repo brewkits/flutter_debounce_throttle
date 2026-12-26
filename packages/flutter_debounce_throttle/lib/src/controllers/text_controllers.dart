@@ -195,7 +195,7 @@ class AsyncDebouncedTextController<T> {
     _setLoadingState(true);
 
     try {
-      final result = await _debouncer.callWithResult(() => onChanged(value));
+      final result = await _debouncer.call(() => onChanged(value));
 
       // Cancelled calls keep the loading state: a newer call owns it now.
       if (result.isSuccess) {

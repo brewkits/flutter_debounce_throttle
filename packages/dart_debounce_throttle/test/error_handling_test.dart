@@ -1,4 +1,7 @@
+import 'dart:async';
+
 import 'package:dart_debounce_throttle/dart_debounce_throttle.dart';
+import 'package:fake_async/fake_async.dart';
 import 'package:test/test.dart';
 
 import 'support/virtual_time.dart';
@@ -32,22 +35,26 @@ void main() {
       debouncer.dispose();
     });
 
-    testVirtual('error is logged when onError is not provided', () async {
-      final debouncer = Debouncer(
-        duration: const Duration(milliseconds: 50),
-        // No onError callback
-      );
-
-      // Should not throw, error is swallowed
-      expect(() {
-        debouncer.call(() {
-          throw Exception('Test error');
-        });
-      }, returnsNormally);
-
-      await Future.delayed(const Duration(milliseconds: 100));
-      debouncer.dispose();
-    });
+    for (final leading in [false, true]) {
+      test('without onError the error is uncaught (leading: $leading)', () {
+        final uncaught = <Object>[];
+        runZonedGuarded(() {
+          fakeAsync((async) {
+            final debouncer = Debouncer(
+              duration: const Duration(milliseconds: 50),
+              leading: leading,
+            );
+            var runs = 0;
+            debouncer.call(() => throw StateError('lost'));
+            async.elapse(const Duration(milliseconds: 100));
+            debouncer.call(() => runs++);
+            async.elapse(const Duration(milliseconds: 100));
+            expect(runs, 1, reason: 'the debouncer still works');
+          });
+        }, (error, _) => uncaught.add(error));
+        expect(uncaught, [isA<StateError>()]);
+      });
+    }
 
     testVirtual('onError handler errors are caught and logged', () async {
       final debouncer = Debouncer(

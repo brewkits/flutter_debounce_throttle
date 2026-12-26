@@ -6,6 +6,7 @@ import 'dart:async';
 
 import 'config.dart';
 import 'logger.dart';
+import 'throttler_result.dart';
 import 'throttler.dart';
 
 /// Prevents duplicate async operations by locking until Future completes.
@@ -103,7 +104,11 @@ class AsyncThrottler with EventLimiterLogging {
   }) : maxDuration = maxDuration ?? defaultTimeout;
 
   /// Execute async operation with lock protection.
-  Future<void> call(Future<void> Function() callback) async {
+  ///
+  /// Returns [ThrottlerResult.executed] once [callback] has completed, or
+  /// [ThrottlerResult.dropped] at once if the throttler is locked. An error
+  /// thrown by [callback] completes the returned future with that error.
+  Future<ThrottlerResult> call(Future<void> Function() callback) async {
     final startTime = DateTime.now();
 
     // Skip throttle if disabled
@@ -128,13 +133,13 @@ class AsyncThrottler with EventLimiterLogging {
         }
         rethrow;
       }
-      return;
+      return const ThrottlerResult.executed();
     }
 
     if (_isLocked) {
       debugLog('AsyncThrottle blocked (locked)');
       onMetrics?.call(Duration.zero, false);
-      return;
+      return const ThrottlerResult.dropped();
     }
 
     _isLocked = true;
@@ -153,6 +158,7 @@ class AsyncThrottler with EventLimiterLogging {
       final executionTime = DateTime.now().difference(startTime);
       debugLog('AsyncThrottle completed in ${executionTime.inMilliseconds}ms');
       onMetrics?.call(executionTime, true);
+      return const ThrottlerResult.executed();
     } catch (e, stackTrace) {
       debugLog('AsyncThrottle error: $e');
 

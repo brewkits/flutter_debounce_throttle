@@ -60,20 +60,6 @@ void main() {
         }
       });
     });
-
-    test('reports an unhandled error through the global logger', () {
-      addTearDown(DebounceThrottleConfig.reset);
-      final levels = <LogLevel>[];
-      DebounceThrottleConfig.init(
-        logLevel: LogLevel.error,
-        logHandler: (level, _, __, ___) => levels.add(level),
-      );
-      fakeAsync((async) {
-        Debouncer(duration: _ms).call(() => throw StateError('boom'));
-        async.elapse(_ms * 2);
-      });
-      expect(levels, [LogLevel.error]);
-    });
   });
 
   test('ThrottleDebouncer recovers after its trailing callback throws', () {
@@ -110,12 +96,12 @@ void main() {
         DebounceResult<int>? first;
         DebounceResult<int>? second;
 
-        debouncer.callWithResult<int>(() async {
+        debouncer.call<int>(() async {
           await Future<void>.delayed(_ms * 60);
           throw StateError('old request');
         }).then((r) => first = r);
         async.elapse(_ms * 80);
-        debouncer.callWithResult(() async => 7).then((r) => second = r);
+        debouncer.call(() async => 7).then((r) => second = r);
         async.elapse(_ms * 100);
 
         expect(first?.isCancelled, isTrue);

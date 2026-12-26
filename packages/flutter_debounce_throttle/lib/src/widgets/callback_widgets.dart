@@ -462,8 +462,7 @@ class _DebouncedQueryBuilderState<T> extends State<DebouncedQueryBuilder<T>> {
     }
 
     try {
-      final result =
-          await _debouncer.callWithResult(() => widget.onQuery!(text));
+      final result = await _debouncer.call(() => widget.onQuery!(text));
 
       // Cancelled calls keep the loading state: a newer call owns it now.
       if (result.isSuccess && mounted) {

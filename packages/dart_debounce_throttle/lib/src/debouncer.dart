@@ -5,7 +5,6 @@
 import 'dart:async';
 
 import 'config.dart';
-import 'logger.dart';
 import 'throttler.dart';
 
 /// Delays execution until user stops calling for [duration] (default 300ms).
@@ -66,8 +65,9 @@ class Debouncer extends CallbackController {
 
   /// Error handler for exceptions thrown in debounced callbacks.
   ///
-  /// When provided, errors from callbacks will be caught and passed to this handler
-  /// instead of being silently swallowed. This is crucial for production debugging.
+  /// Without a handler, errors are reported to the current [Zone] as uncaught
+  /// errors. In Flutter they reach `PlatformDispatcher.onError`; in a plain Dart
+  /// program without a guarded zone they end the program.
   ///
   /// Example:
   /// ```dart
@@ -214,14 +214,9 @@ class Debouncer extends CallbackController {
           debugLog('Error in onError handler: $handlerError');
         }
       } else {
-        // Not rethrown, but reported at error level so that it shows up in the
-        // global logger even when debugMode is off.
-        final message = 'Debounce callback error (no handler): $e\n$stackTrace';
-        if (EventLimiterLogger.isEnabled) {
-          errorLog(message);
-        } else {
-          debugLog(message);
-        }
+        // Usually runs from a timer, where there is no caller to rethrow to.
+        // Reported like any uncaught async error, so crash reporting sees it.
+        Zone.current.handleUncaughtError(e, stackTrace);
       }
     }
   }

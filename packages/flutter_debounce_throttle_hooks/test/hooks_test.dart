@@ -1132,7 +1132,7 @@ void main() {
       }),
     );
 
-    final future = debouncer!.callWithResult<String>(() async => 'value');
+    final future = debouncer!.call<String>(() async => 'value');
     debouncer!.cancel();
     result = await future;
 
@@ -1156,7 +1156,7 @@ void main() {
     final f2 = debouncer!<String>(() async => 'second');
     final f3 = debouncer!<String>(() async => 'third');
 
-    // f1/f2 are cancelled by subsequent calls — resolve to null immediately
+    // f1/f2 are cancelled by subsequent calls and resolve immediately
     await tester
         .pump(const Duration(milliseconds: 120)); // fires debounce timer
 
@@ -1164,12 +1164,12 @@ void main() {
     final r2 = await f2;
     final r3 = await f3;
 
-    expect(r1, isNull);
-    expect(r2, isNull);
-    expect(r3, equals('third'));
+    expect(r1.isCancelled, isTrue);
+    expect(r2.isCancelled, isTrue);
+    expect(r3.value, equals('third'));
   });
 
-  testWidgets('useAsyncDebouncer callWithResult distinguishes null from cancel',
+  testWidgets('useAsyncDebouncer distinguishes null from cancel',
       (WidgetTester tester) async {
     AsyncDebouncer? debouncer;
 
@@ -1182,7 +1182,7 @@ void main() {
     );
 
     // Start the call but don't await yet — pump first to fire the debounce timer
-    final futureResult = debouncer!.callWithResult<String?>(() async => null);
+    final futureResult = debouncer!.call<String?>(() async => null);
     await tester
         .pump(const Duration(milliseconds: 120)); // fires debounce timer
     final result = await futureResult; // now resolves immediately
@@ -1558,7 +1558,7 @@ void main() {
     Future<void>? last;
     for (final q in ['d', 'da', 'dar', 'dart']) {
       last = debouncer!<String?>(() async => q).then((v) {
-        if (v != null) result = v;
+        v.whenSuccess((value) => result = value);
       });
     }
 
