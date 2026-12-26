@@ -165,10 +165,7 @@ class AsyncThrottler with EventLimiterLogging {
         }
       }
 
-      if (resetOnError) {
-        debugLog('Resetting AsyncThrottler state due to error');
-        reset();
-      }
+      // `finally` releases the lock, but only if this call still owns it.
       rethrow;
     } finally {
       if (_isLocked && lockId == _lockId) {
