@@ -175,6 +175,7 @@ class AsyncDebouncer with EventLimiterLogging {
 
   Timer? _timer;
   int _latestCallId = 0;
+  int _executing = 0;
   void Function()? _cancelPendingCompleter;
 
   AsyncDebouncer({
@@ -216,103 +217,8 @@ class AsyncDebouncer with EventLimiterLogging {
   /// ```
   ///
   /// Can be called directly as a function: `debouncer(() async => ...)`
-  Future<T?> call<T>(Future<T> Function() action) async {
-    final startTime = DateTime.now();
-
-    // Skip debounce if disabled
-    if (!enabled) {
-      debugLog('AsyncDebounce bypassed (disabled)');
-      try {
-        final result = await action();
-        final executionTime = DateTime.now().difference(startTime);
-        onMetrics?.call(executionTime, false);
-        return result;
-      } catch (e) {
-        if (resetOnError) {
-          debugLog('Error occurred, state reset');
-        }
-        rethrow;
-      }
-    }
-
-    // Cancel old timer and complete old completer
-    _timer?.cancel();
-    if (_cancelPendingCompleter != null) {
-      _cancelPendingCompleter!();
-      debugLog('AsyncDebounce cancelled previous call');
-      final cancelTime = DateTime.now().difference(startTime);
-      onMetrics?.call(cancelTime, true);
-    }
-
-    final currentCallId = ++_latestCallId;
-    final completer = Completer<T?>();
-
-    // Store cancel callback for this completer
-    _cancelPendingCompleter = () {
-      if (!completer.isCompleted) {
-        completer.complete(null);
-      }
-    };
-
-    _timer = Timer(duration, () async {
-      try {
-        // Check if this is still the latest call
-        if (currentCallId != _latestCallId) {
-          if (!completer.isCompleted) {
-            completer.complete(null);
-            debugLog('AsyncDebounce cancelled during wait');
-          }
-          return;
-        }
-
-        debugLog('AsyncDebounce executing async action');
-        try {
-          final result = await action();
-          // Double-check after await
-          if (currentCallId == _latestCallId && !completer.isCompleted) {
-            final executionTime = DateTime.now().difference(startTime);
-            debugLog(
-              'AsyncDebounce completed in ${executionTime.inMilliseconds}ms',
-            );
-            onMetrics?.call(executionTime, false);
-            completer.complete(result);
-          } else if (!completer.isCompleted) {
-            debugLog('AsyncDebounce cancelled after execution');
-            completer.complete(null);
-          }
-        } catch (e, stackTrace) {
-          debugLog('AsyncDebounce error: $e');
-
-          // Call error handler if provided
-          if (onError != null) {
-            try {
-              onError!(e, stackTrace);
-            } catch (handlerError) {
-              debugLog('Error in onError handler: $handlerError');
-            }
-          }
-
-          if (resetOnError) {
-            debugLog('Resetting AsyncDebouncer state due to error');
-            _cancelInternal();
-          }
-          if (!completer.isCompleted) {
-            completer.completeError(e, stackTrace);
-          }
-        }
-      } catch (e, stackTrace) {
-        if (!completer.isCompleted) {
-          completer.completeError(e, stackTrace);
-        }
-      } finally {
-        if (_cancelPendingCompleter != null && currentCallId == _latestCallId) {
-          _cancelPendingCompleter = null;
-        }
-      }
-    });
-
-    return completer.future;
-  }
+  Future<T?> call<T>(Future<T> Function() action) async =>
+      (await callWithResult(action)).value;
 
   /// Alias for [call]. Prefer using `call()` or callable syntax.
   @Deprecated('Use call() instead. Will be removed in v2.0.0')
@@ -369,7 +275,8 @@ class AsyncDebouncer with EventLimiterLogging {
     final currentCallId = ++_latestCallId;
     final completer = Completer<DebounceResult<T>>();
 
-    // Store cancel callback for this completer
+    // Settles this call as cancelled. Runs when a newer call or cancel()
+    // supersedes it, so past that point the completer is already completed.
     _cancelPendingCompleter = () {
       if (!completer.isCompleted) {
         completer.complete(DebounceResult<T>.cancelled());
@@ -377,73 +284,45 @@ class AsyncDebouncer with EventLimiterLogging {
     };
 
     _timer = Timer(duration, () async {
+      debugLog('AsyncDebounce executing async action');
+      _executing++;
       try {
-        // Check if this is still the latest call
-        if (currentCallId != _latestCallId) {
-          if (!completer.isCompleted) {
-            completer.complete(DebounceResult<T>.cancelled());
-            debugLog('AsyncDebounce cancelled during wait');
-          }
+        final result = await action();
+        if (completer.isCompleted) {
+          debugLog('AsyncDebounce cancelled after execution');
           return;
         }
+        final executionTime = DateTime.now().difference(startTime);
+        debugLog(
+          'AsyncDebounce completed in ${executionTime.inMilliseconds}ms',
+        );
+        onMetrics?.call(executionTime, false);
+        completer.complete(DebounceResult.success(result));
+      } catch (e, stackTrace) {
+        debugLog('AsyncDebounce error: $e');
 
-        debugLog('AsyncDebounce executing async action');
-        try {
-          final result = await action();
-          // Double-check after await
-          if (currentCallId == _latestCallId && !completer.isCompleted) {
-            final executionTime = DateTime.now().difference(startTime);
-            debugLog(
-              'AsyncDebounce completed in ${executionTime.inMilliseconds}ms',
-            );
-            onMetrics?.call(executionTime, false);
-            completer.complete(DebounceResult.success(result));
-          } else if (!completer.isCompleted) {
-            debugLog('AsyncDebounce cancelled after execution');
-            completer.complete(DebounceResult<T>.cancelled());
-          }
-        } catch (e, stackTrace) {
-          debugLog('AsyncDebounce error: $e');
-
-          // Call error handler if provided
-          if (onError != null) {
-            try {
-              onError!(e, stackTrace);
-            } catch (handlerError) {
-              debugLog('Error in onError handler: $handlerError');
-            }
-          }
-
-          if (resetOnError) {
-            debugLog('Resetting AsyncDebouncer state due to error');
-            _cancelInternal();
-          }
-          if (!completer.isCompleted) {
-            completer.completeError(e, stackTrace);
+        // Call error handler if provided
+        if (onError != null) {
+          try {
+            onError!(e, stackTrace);
+          } catch (handlerError) {
+            debugLog('Error in onError handler: $handlerError');
           }
         }
-      } catch (e, stackTrace) {
         if (!completer.isCompleted) {
           completer.completeError(e, stackTrace);
         }
       } finally {
-        if (currentCallId == _latestCallId) {
-          _cancelPendingCompleter = null;
-        }
+        _executing--;
+        // A superseded call must not touch the state of the newer one.
+        if (currentCallId == _latestCallId) _cancelPendingCompleter = null;
       }
     });
 
     return completer.future;
   }
 
-  /// Internal cancel without completing the completer (for error handling).
-  void _cancelInternal() {
-    _timer?.cancel();
-    _timer = null;
-    _latestCallId++;
-  }
-
-  /// Cancels all pending and in-flight operations.
+  /// Cancel pending operations.
   void cancel() {
     _timer?.cancel();
     _timer = null;
@@ -460,5 +339,9 @@ class AsyncDebouncer with EventLimiterLogging {
     cancel();
   }
 
+  /// Whether a call is waiting for the debounce delay to pass.
   bool get isPending => _timer?.isActive ?? false;
+
+  /// Whether an action is currently running (its delay has already passed).
+  bool get isExecuting => _executing > 0;
 }

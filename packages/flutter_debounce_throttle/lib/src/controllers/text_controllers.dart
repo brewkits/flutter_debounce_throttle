@@ -30,6 +30,7 @@ class DebouncedTextController {
 
   late final Debouncer _debouncer;
   String _previousValue = '';
+  late String _lastSeenValue;
   bool _shouldForceNextTrigger = false;
 
   DebouncedTextController({
@@ -44,19 +45,27 @@ class DebouncedTextController {
         textController =
             controller ?? TextEditingController(text: initialValue),
         _isExternalController = controller != null {
-    _previousValue = textController.text;
+    _previousValue = _lastSeenValue = textController.text;
     _debouncer = Debouncer(duration: duration);
     textController.addListener(_onTextChanged);
   }
 
   void _onTextChanged() {
     final currentValue = textController.text;
-    if (_shouldForceNextTrigger || currentValue != _previousValue) {
+    // Selection and composing changes notify listeners too.
+    final textChanged = currentValue != _lastSeenValue;
+    _lastSeenValue = currentValue;
+
+    if (_shouldForceNextTrigger ||
+        (textChanged && currentValue != _previousValue)) {
       _shouldForceNextTrigger = false;
       _debouncer.call(() {
         onChanged(currentValue);
         _previousValue = currentValue;
       });
+    } else if (textChanged) {
+      // Back to the value already reported: a pending call would be stale.
+      _debouncer.cancel();
     }
   }
 
@@ -69,6 +78,8 @@ class DebouncedTextController {
     }
     _previousValue = value;
     textController.text = value;
+    // Setting an unchanged value does not notify, so do not carry this over.
+    _shouldForceNextTrigger = false;
   }
 
   void clear({bool triggerCallback = true}) {
@@ -80,6 +91,7 @@ class DebouncedTextController {
   }
 
   void flush() {
+    _previousValue = textController.text;
     _debouncer.flush(() => onChanged(textController.text));
   }
 
@@ -139,6 +151,7 @@ class AsyncDebouncedTextController<T> {
 
   late final AsyncDebouncer _debouncer;
   String _previousValue = '';
+  late String _lastSeenValue;
   bool _shouldForceNextTrigger = false;
   bool _isLoading = false;
 
@@ -157,16 +170,24 @@ class AsyncDebouncedTextController<T> {
         textController =
             controller ?? TextEditingController(text: initialValue),
         _isExternalController = controller != null {
-    _previousValue = textController.text;
+    _previousValue = _lastSeenValue = textController.text;
     _debouncer = AsyncDebouncer(duration: duration);
     textController.addListener(_onTextChanged);
   }
 
   void _onTextChanged() {
     final currentValue = textController.text;
-    if (_shouldForceNextTrigger || currentValue != _previousValue) {
+    // Selection and composing changes notify listeners too.
+    final textChanged = currentValue != _lastSeenValue;
+    _lastSeenValue = currentValue;
+
+    if (_shouldForceNextTrigger ||
+        (textChanged && currentValue != _previousValue)) {
       _shouldForceNextTrigger = false;
       _executeAsync(currentValue);
+    } else if (textChanged) {
+      // Back to the value already reported: a pending call would be stale.
+      cancel();
     }
   }
 
@@ -174,14 +195,12 @@ class AsyncDebouncedTextController<T> {
     _setLoadingState(true);
 
     try {
-      // ignore: deprecated_member_use_from_same_package
-      final result = await _debouncer.call(() async {
-        return await onChanged(value);
-      });
+      final result = await _debouncer.callWithResult(() => onChanged(value));
 
-      if (result != null) {
+      // Cancelled calls keep the loading state: a newer call owns it now.
+      if (result.isSuccess) {
         _setLoadingState(false);
-        onSuccess?.call(result);
+        onSuccess?.call(result.value as T);
         _previousValue = value;
       }
     } catch (error, stackTrace) {
@@ -206,6 +225,8 @@ class AsyncDebouncedTextController<T> {
     }
     _previousValue = value;
     textController.text = value;
+    // Setting an unchanged value does not notify, so do not carry this over.
+    _shouldForceNextTrigger = false;
   }
 
   void clear({bool triggerCallback = true}) {

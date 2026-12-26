@@ -1,5 +1,8 @@
 ## Unreleased
 
+### Fixed
+- A new `duration` for an existing ID is applied.
+
 ### Documentation
 - Examples declare the limiter `late` instead of `late final`, which threw `LateInitializationError` when the provider was rebuilt.
 

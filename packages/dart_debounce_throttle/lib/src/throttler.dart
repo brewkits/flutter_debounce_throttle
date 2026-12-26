@@ -161,7 +161,10 @@ class Throttler extends CallbackController {
     }
 
     debugLog('Throttle executed');
-    _executeCallback(callback, startTime, executed: true);
+    final succeeded = _executeCallback(callback, startTime, executed: true);
+    // resetOnError: let the user retry at once instead of locking again.
+    if (!succeeded && resetOnError) return;
+
     _isThrottled = true;
     timer = Timer(effectiveDuration, () {
       _isThrottled = false;
@@ -169,7 +172,8 @@ class Throttler extends CallbackController {
     });
   }
 
-  void _executeCallback(
+  /// Returns false if [callback] threw and [onError] handled it.
+  bool _executeCallback(
     VoidCallback callback,
     DateTime startTime, {
     required bool executed,
@@ -178,6 +182,7 @@ class Throttler extends CallbackController {
       callback();
       final executionTime = DateTime.now().difference(startTime);
       onMetrics?.call(executionTime, executed);
+      return true;
     } catch (e, stackTrace) {
       if (resetOnError) {
         debugLog('Error occurred, resetting throttle state');
@@ -193,6 +198,7 @@ class Throttler extends CallbackController {
           debugLog('Error in onError handler: $handlerError');
         }
         // Don't rethrow when onError is provided
+        return false;
       } else {
         // No error handler - rethrow (original behavior)
         rethrow;

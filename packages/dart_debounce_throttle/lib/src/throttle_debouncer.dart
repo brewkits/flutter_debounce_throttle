@@ -60,8 +60,15 @@ class ThrottleDebouncer {
       if (_pendingCallback != null) {
         final callback = _pendingCallback!;
         _pendingCallback = null;
-        callback();
-        _startThrottleWindow(); // New timer, not stack recursion
+        try {
+          callback();
+        } finally {
+          // Also after an error, otherwise the limiter would stay locked. Not
+          // if the callback itself cancelled or restarted the limiter.
+          if (_isThrottled && !isPending) {
+            _startThrottleWindow(); // New timer, not stack recursion
+          }
+        }
       } else {
         _isThrottled = false;
       }
