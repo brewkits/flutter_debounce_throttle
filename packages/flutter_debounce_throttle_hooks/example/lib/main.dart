@@ -312,14 +312,14 @@ class _AsyncTab extends HookWidget {
       keystrokes.value++;
       isLoading.value = true;
 
-      debouncer.callWithResult<String>(() async {
+      debouncer<String>(() async {
         apiCalls.value++;
         await Future.delayed(const Duration(milliseconds: 500));
         return 'Result for "$query"';
       }).then((result) {
         result.when(
           onSuccess: (value) {
-            lastResult.value = value ?? '';
+            lastResult.value = value;
             isLoading.value = false;
           },
           onCancelled: () {
@@ -383,7 +383,7 @@ class _AsyncTab extends HookWidget {
           _CodeSnippet(
             'final debouncer = useAsyncDebouncer(duration: 350.ms);\n'
             '\n'
-            'final result = await debouncer.callWithResult<String>(\n'
+            'final result = await debouncer<String>(\n'
             '  () async => await api.search(query),\n'
             ');\n'
             'result.when(\n'

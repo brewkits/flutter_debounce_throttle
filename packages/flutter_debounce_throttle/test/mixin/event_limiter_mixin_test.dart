@@ -126,22 +126,22 @@ void main() {
           },
         );
 
-        expect(result, 42);
+        expect(result.value, 42);
       });
 
       testVirtual('cancels previous and returns last result', () async {
         final results = <int?>[];
 
         controller.debounceAsync('test', () async => 1).then((r) {
-          if (r != null) results.add(r);
+          r.whenSuccess(results.add);
         });
 
         controller.debounceAsync('test', () async => 2).then((r) {
-          if (r != null) results.add(r);
+          r.whenSuccess(results.add);
         });
 
         controller.debounceAsync('test', () async => 3).then((r) {
-          if (r != null) results.add(r);
+          r.whenSuccess(results.add);
         });
 
         await Future.delayed(const Duration(milliseconds: 500));
@@ -154,7 +154,7 @@ void main() {
       test('executes immediately', () async {
         int value = 0;
 
-        await controller.throttleAsync(
+        final result = await controller.throttleAsync(
           'test',
           () async {
             value = 42;
@@ -162,6 +162,7 @@ void main() {
         );
 
         expect(value, 42);
+        expect(result.isExecuted, isTrue);
       });
 
       testVirtual('blocks while processing', () async {
@@ -177,7 +178,8 @@ void main() {
           executionCount++;
         });
 
-        await Future.wait([future1, future2]);
+        final results = await Future.wait([future1, future2]);
+        expect(results.map((r) => r.isExecuted), [true, false]);
 
         // Only the first should have executed
         expect(executionCount, 1);

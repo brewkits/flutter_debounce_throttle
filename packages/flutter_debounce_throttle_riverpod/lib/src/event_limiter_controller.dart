@@ -149,37 +149,17 @@ class EventLimiterController {
 
   /// Debounce an async operation by [id].
   ///
-  /// Returns `null` if cancelled by a newer call. Use [debounceAsyncResult]
-  /// to distinguish cancellation from a legitimate null return value.
-  ///
-  /// ```dart
-  /// final data = await _limiter.debounceAsync('fetch', () => api.search(query));
-  /// if (data != null) state = AsyncData(data);
-  /// ```
-  Future<T?> debounceAsync<T>(
-    String id,
-    Future<T> Function() action, {
-    Duration? duration,
-  }) {
-    if (_disposed) return Future.value(null);
-    final limiter = _asyncDebouncers[id] ??= AsyncDebouncer(duration: duration);
-    if (duration != null) limiter.duration = duration;
-    return limiter.call<T>(action);
-  }
-
-  /// Debounce an async operation by [id], returning a [DebounceResult].
-  ///
   /// Distinguishes between cancellation (`result.isCancelled`) and a
   /// legitimate null return value (`result.isSuccess && result.value == null`).
   ///
   /// ```dart
-  /// final result = await _limiter.debounceAsyncResult('fetch', () => api.findUser(id));
+  /// final result = await _limiter.debounceAsync('fetch', () => api.findUser(id));
   /// result.when(
   ///   onSuccess: (user) => state = AsyncData(user),
   ///   onCancelled: () {},  // stale call — ignore
   /// );
   /// ```
-  Future<DebounceResult<T>> debounceAsyncResult<T>(
+  Future<DebounceResult<T>> debounceAsync<T>(
     String id,
     Future<T> Function() action, {
     Duration? duration,
@@ -187,24 +167,34 @@ class EventLimiterController {
     if (_disposed) return Future.value(DebounceResult<T>.cancelled());
     final limiter = _asyncDebouncers[id] ??= AsyncDebouncer(duration: duration);
     if (duration != null) limiter.duration = duration;
-    return limiter.callWithResult<T>(action);
+    return limiter.call<T>(action);
   }
+
+  /// Alias for [debounceAsync], which returns the same result since 2.0.0.
+  @Deprecated('Use debounceAsync() instead. Will be removed in 3.0.0')
+  Future<DebounceResult<T>> debounceAsyncResult<T>(
+    String id,
+    Future<T> Function() action, {
+    Duration? duration,
+  }) =>
+      debounceAsync(id, action, duration: duration);
 
   // ─── Async Throttle ───────────────────────────────────────────────────────
 
   /// Throttle an async operation by [id].
   ///
-  /// Locks during execution; ignores concurrent calls while locked.
+  /// Locks during execution; a call made while locked returns
+  /// [ThrottlerResult.dropped] at once.
   ///
   /// ```dart
   /// await _limiter.throttleAsync('upload', () => api.uploadFile(file));
   /// ```
-  Future<void> throttleAsync(
+  Future<ThrottlerResult> throttleAsync(
     String id,
     Future<void> Function() action, {
     Duration? maxDuration,
   }) {
-    if (_disposed) return Future.value();
+    if (_disposed) return Future.value(const ThrottlerResult.dropped());
     final limiter =
         _asyncThrottlers[id] ??= AsyncThrottler(maxDuration: maxDuration);
     if (maxDuration != null) limiter.maxDuration = maxDuration;

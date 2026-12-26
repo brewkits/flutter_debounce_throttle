@@ -101,12 +101,12 @@ void main() {
 
   testVirtual('AsyncDebouncer drops the result of a superseded run', () async {
     final debouncer = AsyncDebouncer(duration: _ms * 10);
-    final old = debouncer.callWithResult(() async {
+    final old = debouncer.call(() async {
       await Future<void>.delayed(_ms * 50);
       return 'old';
     });
     await Future<void>.delayed(_ms * 20);
-    final fresh = debouncer.callWithResult(() async => 'new');
+    final fresh = debouncer.call(() async => 'new');
     expect((await old).isCancelled, isTrue);
     expect((await fresh).value, 'new');
     await Future<void>.delayed(_ms * 50);

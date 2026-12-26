@@ -74,7 +74,7 @@ void main() {
       unawaited(controller.debounceAsync('x', () async {
         await Future<void>.delayed(_ms * 100);
         return 'done';
-      }, duration: _ms * 10).then((r) => result = r));
+      }, duration: _ms * 10).then((r) => result = r.value));
       controller.debounce('y', () {}, duration: _ms);
       controller.throttle('y', () {}, duration: _ms * 500);
       await tester.pump(_ms * 20);

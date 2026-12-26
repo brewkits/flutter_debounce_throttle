@@ -233,8 +233,9 @@ mixin EventLimiterMixin {
 
   /// Async debounce by ID.
   ///
-  /// Returns null if cancelled by a newer call.
-  Future<T?> debounceAsync<T>(
+  /// The result tells a call replaced by a newer one from one whose [action]
+  /// returned `null`.
+  Future<DebounceResult<T>> debounceAsync<T>(
     String id,
     Future<T> Function() action, {
     Duration? duration,
@@ -255,8 +256,9 @@ mixin EventLimiterMixin {
 
   /// Async throttle by ID.
   ///
-  /// Locks during execution, ignores calls while locked.
-  Future<void> throttleAsync(
+  /// Locks during execution. A call made while locked returns
+  /// [ThrottlerResult.dropped] at once.
+  Future<ThrottlerResult> throttleAsync(
     String id,
     Future<void> Function() action, {
     Duration? maxDuration,
