@@ -74,7 +74,16 @@ class ConcurrentAsyncThrottler {
   Future<void> Function()? _latestCall;
   Completer<ThrottlerResult>? _latestCallCompleter;
   bool _isProcessingQueue = false;
+
+  // Bumped by reset()/dispose() so a queue loop that is still awaiting an old
+  // item stops instead of competing with the loop started afterwards.
+  int _queueGeneration = 0;
   int _latestCallId = 0;
+
+  // The maxDuration passed by the caller; null if they left the default. Only
+  // an explicit limit starts waiting calls while a slow one is still running.
+  final Duration? _explicitMaxDuration;
+  Timer? _stallTimer;
   CancellationToken? _replaceToken;
 
   ConcurrentAsyncThrottler({
@@ -88,7 +97,8 @@ class ConcurrentAsyncThrottler {
     void Function(Object error, StackTrace stackTrace)? onError,
     this.maxQueueSize,
     this.queueOverflowStrategy = QueueOverflowStrategy.dropNewest,
-  }) : _throttler = AsyncThrottler(
+  })  : _explicitMaxDuration = maxDuration,
+        _throttler = AsyncThrottler(
           maxDuration: maxDuration,
           debugMode: debugMode,
           name: name,
@@ -200,25 +210,53 @@ class ConcurrentAsyncThrottler {
     if (_isProcessingQueue || _queue.isEmpty) return;
 
     _isProcessingQueue = true;
+    final generation = _queueGeneration;
     _throttler.debugLog('Started queue processing');
 
-    while (_queue.isNotEmpty) {
+    while (generation == _queueGeneration && _queue.isNotEmpty) {
       final queuedCall = _queue.removeFirst();
       _throttler
           .debugLog('Processing queued item (${_queue.length} remaining)');
 
-      try {
-        await _throttler.call(queuedCall.callback);
-        queuedCall.completer.complete(ThrottlerResult.executed());
-      } catch (e, stack) {
-        _throttler.debugLog('Queue processing error: $e');
-        queuedCall.completer.completeError(e, stack);
-        // Continue processing queue even if one item fails.
-      }
+      var ran = false;
+      final settled = _throttler.call(() {
+        ran = true;
+        return queuedCall.callback();
+      }).then<void>(
+        (_) => queuedCall.completer.complete(
+          ran ? ThrottlerResult.executed() : ThrottlerResult.dropped(),
+        ),
+        onError: (Object e, StackTrace stack) {
+          // Continue processing queue even if one item fails.
+          _throttler.debugLog('Queue processing error: $e');
+          queuedCall.completer.completeError(e, stack);
+        },
+      );
+      await _settledOrTimedOut(settled);
     }
+
+    // After a reset the flag belongs to the newer loop.
+    if (generation != _queueGeneration) return;
 
     _isProcessingQueue = false;
     _throttler.debugLog('Queue processing complete');
+  }
+
+  /// Waits for [settled], but no longer than an explicit `maxDuration`.
+  Future<void> _settledOrTimedOut(Future<void> settled) {
+    final limit = _explicitMaxDuration;
+    if (limit == null) return settled;
+
+    final done = Completer<void>();
+    final timer = _stallTimer = Timer(limit, () {
+      _throttler.debugLog('Call exceeded maxDuration, moving on');
+      done.complete();
+    });
+    settled.whenComplete(() {
+      timer.cancel();
+      if (!done.isCompleted) done.complete();
+    });
+    return done.future;
   }
 
   /// Replace mode: Cancel current execution and start new one.
@@ -279,21 +317,34 @@ class ConcurrentAsyncThrottler {
       return _latestCallCompleter!.future;
     }
 
+    final running = _throttler.call(callback);
+    final limit = _explicitMaxDuration;
+    // Created after the throttler's own timer, so the lock is already free.
+    final timer = limit == null ? null : Timer(limit, _startPendingLatestCall);
+    _stallTimer = timer;
     try {
-      await _throttler.call(callback);
+      await running;
       return ThrottlerResult.executed();
     } finally {
-      if (_latestCall != null) {
-        final pendingCall = _latestCall!;
-        final pendingCompleter = _latestCallCompleter;
-        _latestCall = null;
-        _latestCallCompleter = null;
-        _throttler.debugLog('Executing pending latest call');
-        // Recursive call — handles any new "latest" that arrived during execution.
-        final result = await _keepLatestCall(pendingCall);
-        pendingCompleter?.complete(result);
-      }
+      timer?.cancel();
+      _startPendingLatestCall();
     }
+  }
+
+  /// Starts the saved call, if any, and settles its own future.
+  ///
+  /// Not awaited by the finished call: each caller must only see the outcome of
+  /// the operation it submitted.
+  void _startPendingLatestCall() {
+    final pendingCall = _latestCall;
+    final pendingCompleter = _latestCallCompleter;
+    if (pendingCall == null || pendingCompleter == null) return;
+
+    _latestCall = null;
+    _latestCallCompleter = null;
+    _throttler.debugLog('Executing pending latest call');
+    // Handles any new "latest" that arrives during execution.
+    pendingCompleter.complete(_keepLatestCall(pendingCall));
   }
 
   /// Wraps callback for fire-and-forget builders (e.g. button `onTap`).
@@ -338,6 +389,7 @@ class ConcurrentAsyncThrottler {
 
   /// Reset throttler state and complete all pending operations as dropped.
   void reset() {
+    _stallTimer?.cancel();
     _throttler.reset();
     for (final item in _queue) {
       item.completer.complete(ThrottlerResult.dropped());
@@ -347,6 +399,7 @@ class ConcurrentAsyncThrottler {
     _latestCallCompleter = null;
     _latestCall = null;
     _isProcessingQueue = false;
+    _queueGeneration++;
     _latestCallId++;
     _replaceToken?.cancel();
     _replaceToken = null;
@@ -355,6 +408,7 @@ class ConcurrentAsyncThrottler {
 
   /// Dispose and complete all pending operations as dropped.
   void dispose() {
+    _stallTimer?.cancel();
     _throttler.dispose();
     for (final item in _queue) {
       item.completer.complete(ThrottlerResult.dropped());
@@ -364,6 +418,7 @@ class ConcurrentAsyncThrottler {
     _latestCallCompleter = null;
     _latestCall = null;
     _isProcessingQueue = false;
+    _queueGeneration++;
     _replaceToken?.cancel();
     _replaceToken = null;
   }

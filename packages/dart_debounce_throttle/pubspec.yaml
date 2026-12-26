@@ -1,6 +1,6 @@
 name: dart_debounce_throttle
 description: Debounce, throttle, and rate limit for Dart servers and CLI. Token Bucket, batch processing, async concurrency control. Zero dependencies, no Flutter needed.
-version: 2.4.6
+version: 2.4.7
 homepage: https://github.com/brewkits/flutter_debounce_throttle
 repository: https://github.com/brewkits/flutter_debounce_throttle/tree/main/packages/dart_debounce_throttle
 issue_tracker: https://github.com/brewkits/flutter_debounce_throttle/issues
@@ -20,5 +20,6 @@ dependencies:
 
 dev_dependencies:
   coverage: ^1.15.0
+  fake_async: ^1.3.0
   lints: ^6.0.0
   test: ^1.29.0

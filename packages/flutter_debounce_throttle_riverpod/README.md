@@ -24,7 +24,7 @@ Riverpod integration for [flutter_debounce_throttle](https://pub.dev/packages/fl
 
 ## Why this package?
 
-Most debounce/throttle solutions either cause memory leaks (manual `Timer`) or require 20+ lines of boilerplate in your `Notifier`. This package reduces it to **1 line** while ensuring perfect memory safety.
+A `Timer` in a `Notifier` has to be cancelled when the provider is disposed or rebuilt. `ref.eventLimiter()` registers that for you.
 
 ---
 
@@ -32,7 +32,7 @@ Most debounce/throttle solutions either cause memory leaks (manual `Timer`) or r
 
 ```yaml
 dependencies:
-  flutter_debounce_throttle_riverpod: ^1.0.2
+  flutter_debounce_throttle_riverpod: ^1.0.3
 ```
 
 ---
@@ -41,23 +41,26 @@ dependencies:
 
 ### Notifier (recommended)
 
-```dart
+```dart no-check
 @riverpod
 class SearchNotifier extends _$SearchNotifier {
-  late final EventLimiterController _limiter;
+  // Not `late final`: build() runs again on every rebuild.
+  late EventLimiterController _limiter;
 
   @override
   SearchState build() {
-    // ✅ 1 line: auto-disposes with provider
-    _limiter = ref.eventLimiter(); 
+    _limiter = ref.eventLimiter(); // disposed with the provider
     return SearchState.initial();
   }
 
-  void onSearch(String query) {
-    _limiter.debounce('search', () async {
-      state = SearchState.loading();
-      state = SearchState.data(await api.search(query));
-    });
+  Future<void> onSearch(String query) async {
+    state = SearchState.loading();
+    final result = await _limiter.debounceAsyncResult(
+      'search',
+      () => api.search(query),
+    );
+    // Cancelled: a newer search took over, or the provider was disposed.
+    result.whenSuccess((users) => state = SearchState.data(users));
   }
 }
 ```
@@ -66,11 +69,12 @@ class SearchNotifier extends _$SearchNotifier {
 
 ## Quality Assurance
 
-| Guarantee | How |
-|-----------|-----|
-| **570+ tests** | Battle-tested core (verified in all UI packages) |
-| **Lifecycle-safe** | Tied to `Ref.onDispose()` — zero manual cleanup |
-| **Async Support** | Handles Futures, cancellation, and race conditions |
+| Check | How |
+| :--- | :--- |
+| **Every change** | Formatting, static analysis, all tests and at least 95% line coverage per package, in [CI](https://github.com/brewkits/flutter_debounce_throttle/actions/workflows/ci.yml) |
+| **Supported versions** | CI also runs against the oldest supported Flutter and against Riverpod 2.6 and 3 |
+| **Clean-up** | Widget tests fail on leftover timers, stream subscriptions and leaked objects |
+| **Documentation** | The Dart samples in the guides are compiled in CI |
 
 ---
 

@@ -5,6 +5,7 @@
 import 'dart:async';
 
 import 'config.dart';
+import 'logger.dart';
 import 'throttler.dart';
 
 /// Delays execution until user stops calling for [duration] (default 300ms).
@@ -88,7 +89,9 @@ class Debouncer extends CallbackController {
   final bool trailing;
 
   DateTime? _lastCallTime;
-  DateTime? _leadingExecutedAt; // Track when leading edge was executed
+  // Whether another call arrived after the leading edge of this window. A flag
+  // rather than a timestamp comparison: clocks can return equal values.
+  bool _calledAfterLeading = false;
   bool _isInDebounceWindow = false;
   VoidCallback? _pendingCallback;
 
@@ -147,9 +150,11 @@ class Debouncer extends CallbackController {
     // Leading edge: execute immediately if not already in a debounce window
     if (leading && !_isInDebounceWindow) {
       _isInDebounceWindow = true;
-      _leadingExecutedAt = callTime;
+      _calledAfterLeading = false;
       debugLog('Leading edge: executing immediately');
       _executeCallback(callback, callTime, cancelled: false);
+    } else {
+      _calledAfterLeading = true;
     }
 
     // Reset the timer
@@ -157,26 +162,28 @@ class Debouncer extends CallbackController {
     timer = Timer(effectiveDuration, () {
       final totalWaitTime = DateTime.now().difference(callTime);
 
+      // Clear state before running the callback, so that a call made from
+      // inside it is kept instead of being wiped afterwards.
+      final pendingCallback = _pendingCallback;
+      _pendingCallback = null;
+      timer = null;
+
       // Trailing edge: execute after pause
-      if (trailing && _pendingCallback != null) {
+      if (trailing && pendingCallback != null) {
         // Execute trailing if:
         // 1. Leading is disabled, OR
         // 2. There were additional calls after the leading execution
-        final hasNewCallsAfterLeading =
-            _leadingExecutedAt != null && _lastCallTime != _leadingExecutedAt;
-        if (!leading || hasNewCallsAfterLeading) {
+        if (!leading || _calledAfterLeading) {
           debugLog(
               'Trailing edge: executed after ${totalWaitTime.inMilliseconds}ms');
-          _executeCallback(_pendingCallback!, callTime, cancelled: false);
+          _executeCallback(pendingCallback, callTime, cancelled: false);
         } else {
           debugLog('Trailing edge: skipped (same as leading call)');
         }
       }
 
-      // Reset debounce window
-      _isInDebounceWindow = false;
-      _leadingExecutedAt = null;
-      _pendingCallback = null;
+      // The window stays open if the callback called this debouncer again.
+      if (timer == null) _isInDebounceWindow = false;
     });
   }
 
@@ -207,10 +214,14 @@ class Debouncer extends CallbackController {
           debugLog('Error in onError handler: $handlerError');
         }
       } else {
-        // No error handler - log for debugging
-        // Don't rethrow - errors in debounced callbacks are swallowed
-        // This is consistent with how Timer callbacks work
-        debugLog('Debounce callback error (no handler): $e\n$stackTrace');
+        // Not rethrown, but reported at error level so that it shows up in the
+        // global logger even when debugMode is off.
+        final message = 'Debounce callback error (no handler): $e\n$stackTrace';
+        if (EventLimiterLogger.isEnabled) {
+          errorLog(message);
+        } else {
+          debugLog(message);
+        }
       }
     }
   }
@@ -224,10 +235,13 @@ class Debouncer extends CallbackController {
     onMetrics?.call(Duration.zero, false);
   }
 
+  /// Cancels the pending call and closes the debounce window, so the next call
+  /// is treated as the first one (and fires the leading edge if enabled).
   @override
-  void dispose() {
-    super.dispose();
+  void cancel() {
+    super.cancel();
     _lastCallTime = null;
+    _calledAfterLeading = false;
     _isInDebounceWindow = false;
     _pendingCallback = null;
   }

@@ -10,7 +10,6 @@
 [![pub points](https://img.shields.io/pub/points/dart_debounce_throttle?style=flat-square&color=0D9488&label=pub%20points)](https://pub.dev/packages/dart_debounce_throttle/score)
 [![CI](https://img.shields.io/github/actions/workflow/status/brewkits/flutter_debounce_throttle/ci.yml?branch=main&style=flat-square&label=CI)](https://github.com/brewkits/flutter_debounce_throttle/actions/workflows/ci.yml)
 [![Pure Dart](https://img.shields.io/badge/Platform-Pure_Dart-0284C7?style=flat-square&logo=dart&logoColor=white)](https://dart.dev)
-[![Tests](https://img.shields.io/badge/Tests-570%2B_Passed-059669?style=flat-square)](https://github.com/brewkits/flutter_debounce_throttle)
 [![License](https://img.shields.io/badge/License-MIT-2563EB?style=flat-square)](https://opensource.org/licenses/MIT)
 
 </div>
@@ -21,16 +20,17 @@
 
 ```yaml
 dependencies:
-  dart_debounce_throttle: ^2.4.6
+  dart_debounce_throttle: ^2.4.7
 ```
 
 ---
 
 ## The Honest API — No Silent Failures
 
-`ThrottlerResult` and `DebounceResult` eliminate silent void-return drops by requiring callers to handle both execution and rejection paths:
+`ThrottlerResult` and `DebounceResult` tell the caller whether the work ran; `when` asks for both branches:
 
 ```dart
+final throttler = ConcurrentAsyncThrottler();
 final result = await throttler.call(() async => await processPayment(order));
 
 result.when(
@@ -48,16 +48,24 @@ result.when(
 final limiter = RateLimiter(maxTokens: 10, refillRate: 2);
 if (limiter.tryAcquire()) await callExpensiveApi();
 
-// 2. Coalesce database writes (1,000 events -> 10 batch inserts)
+// 2. Coalesce database writes
+final entries = <LogEntry>[];
 final batcher = BatchThrottler(
   duration: 1.seconds,
-  maxBatchSize: 100,
-  onBatchExecute: (items) => db.insertBatch(items),
+  maxWait: 5.seconds, // also flush while events keep coming
+  onBatchExecute: (actions) {
+    for (final action in actions) {
+      action(); // fills `entries`
+    }
+    db.insertBatch(List.of(entries));
+    entries.clear();
+  },
 );
-batcher(() => logEntry);
+batcher(() => entries.add(logEntry));
 
 // 3. Leading-edge debounce (cache stampede protection)
-final debouncer = Debouncer(duration: 5.seconds, leading: true);
+final debouncer =
+    Debouncer(duration: 5.seconds, leading: true, trailing: false);
 debouncer(() => refreshCache());
 ```
 
@@ -68,10 +76,10 @@ debouncer(() => refreshCache());
 | Class | Use Case |
 | :--- | :--- |
 | `RateLimiter` | Token Bucket algorithm for burst-tolerant API rate control |
-| `DistributedRateLimiter` | Multi-instance rate limiting backed by Redis or custom stores |
+| `DistributedRateLimiter` | Rate limiting with shared state in Redis or a custom store. Not atomic across servers: use the Lua script example for strict limits |
 | `BatchThrottler` | Aggregates high-frequency events into bounded batch executions |
 | `ConcurrentAsyncThrottler` | 4 concurrency strategies (`drop`, `replace`, `enqueue`, `keepLatest`) |
-| `AsyncDebouncer` | Debounces async work and automatically cancels superseded futures |
+| `AsyncDebouncer` | Debounces async work and ignores the results of superseded calls |
 | `AsyncThrottler` | Locks async execution with configurable timeout guards |
 | `Debouncer` / `Throttler` | Synchronous leading/trailing-edge traffic control |
 | `HighFrequencyThrottler` | Timestamp-gated throttling without `Timer` allocation overhead |
@@ -81,11 +89,12 @@ debouncer(() => refreshCache());
 
 ## Quality Guarantees
 
-| Guarantee | Verification |
+| Check | How |
 | :--- | :--- |
-| **570+ tests** | Unit, concurrency, distributed store, security & stress suites |
-| **Minimal footprint** | Pure Dart — depends only on `meta` |
-| **Strict typing** | Full generic inference, zero `dynamic`, exhaustive `when()` |
+| **Every change** | Formatting, static analysis, all tests and at least 95% line coverage per package, in [CI](https://github.com/brewkits/flutter_debounce_throttle/actions/workflows/ci.yml) |
+| **Supported versions** | CI also runs against the oldest supported Flutter |
+| **Documentation** | The Dart samples in the guides are compiled in CI |
+| **Small footprint** | Pure Dart, depends only on `meta` |
 
 ---
 

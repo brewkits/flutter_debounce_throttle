@@ -3,6 +3,8 @@ import 'dart:async';
 import 'package:dart_debounce_throttle/dart_debounce_throttle.dart';
 import 'package:test/test.dart';
 
+import 'support/virtual_time.dart';
+
 void main() {
   // ─── Throttler Stress ────────────────────────────────────────────────────
 
@@ -20,7 +22,7 @@ void main() {
       throttler.dispose();
     });
 
-    test('executions resume after cooldown expires', () async {
+    testVirtual('executions resume after cooldown expires', () async {
       final throttler = Throttler(duration: const Duration(milliseconds: 50));
       var executions = 0;
 
@@ -50,7 +52,8 @@ void main() {
       throttler.dispose();
     });
 
-    test('1000 sequential throttle calls across intervals count correctly',
+    testVirtual(
+        '1000 sequential throttle calls across intervals count correctly',
         () async {
       final throttler = Throttler(duration: const Duration(milliseconds: 30));
       var executions = 0;
@@ -95,7 +98,7 @@ void main() {
       }, returnsNormally);
     });
 
-    test('zero-duration throttler executes every call', () async {
+    testVirtual('zero-duration throttler executes every call', () async {
       final throttler = Throttler(duration: const Duration(milliseconds: 0));
       var executions = 0;
 
@@ -112,7 +115,7 @@ void main() {
   // ─── Debouncer Stress ────────────────────────────────────────────────────
 
   group('Debouncer stress', () {
-    test('500 rapid calls produce exactly 1 execution', () async {
+    testVirtual('500 rapid calls produce exactly 1 execution', () async {
       final debouncer = Debouncer(duration: const Duration(milliseconds: 100));
       var executions = 0;
 
@@ -126,7 +129,7 @@ void main() {
       debouncer.dispose();
     });
 
-    test('last value is captured, not first', () async {
+    testVirtual('last value is captured, not first', () async {
       final debouncer = Debouncer(duration: const Duration(milliseconds: 80));
       var captured = 0;
 
@@ -141,7 +144,7 @@ void main() {
       debouncer.dispose();
     });
 
-    test('cancel prevents execution', () async {
+    testVirtual('cancel prevents execution', () async {
       final debouncer = Debouncer(duration: const Duration(milliseconds: 100));
       var executed = false;
 
@@ -164,7 +167,8 @@ void main() {
       debouncer.dispose();
     });
 
-    test('leading: true + trailing: false only fires on first call', () async {
+    testVirtual('leading: true + trailing: false only fires on first call',
+        () async {
       final log = <int>[];
       final debouncer = Debouncer(
         duration: const Duration(milliseconds: 100),
@@ -201,7 +205,7 @@ void main() {
       debouncer.dispose();
     });
 
-    test('isPending reflects timer state', () async {
+    testVirtual('isPending reflects timer state', () async {
       final debouncer = Debouncer(duration: const Duration(milliseconds: 100));
 
       expect(debouncer.isPending, false);
@@ -214,7 +218,7 @@ void main() {
       debouncer.dispose();
     });
 
-    test('high-frequency bursts with gaps each fire once', () async {
+    testVirtual('high-frequency bursts with gaps each fire once', () async {
       final debouncer = Debouncer(duration: const Duration(milliseconds: 60));
       var executions = 0;
 
@@ -260,7 +264,7 @@ void main() {
       final limiter = RateLimiter(
         maxTokens: 2,
         refillRate: 2,
-        refillInterval: const Duration(milliseconds: 80),
+        refillInterval: const Duration(milliseconds: 1600),
       );
 
       // Drain initial tokens
@@ -268,7 +272,7 @@ void main() {
       limiter.tryAcquire();
       expect(limiter.tryAcquire(), false);
 
-      await Future.delayed(const Duration(milliseconds: 120));
+      await Future.delayed(const Duration(milliseconds: 900));
 
       expect(limiter.tryAcquire(), true);
       limiter.dispose();
@@ -361,7 +365,7 @@ void main() {
   // ─── BatchThrottler Stress ───────────────────────────────────────────────
 
   group('BatchThrottler stress', () {
-    test('1000 rapid calls produce few batch executions', () async {
+    testVirtual('1000 rapid calls produce few batch executions', () async {
       var batches = 0;
       final batcher = BatchThrottler(
         duration: const Duration(milliseconds: 60),
@@ -382,7 +386,7 @@ void main() {
       batcher.dispose();
     });
 
-    test('flushAndAdd: maxBatchSize triggers flush before timer fires',
+    testVirtual('flushAndAdd: maxBatchSize triggers flush before timer fires',
         () async {
       var batches = 0;
       final batcher = BatchThrottler(
@@ -403,7 +407,7 @@ void main() {
       batcher.dispose();
     });
 
-    test('dropOldest overflow strategy keeps newest items', () async {
+    testVirtual('dropOldest overflow strategy keeps newest items', () async {
       final captured = <List>[];
       final batcher = BatchThrottler(
         duration: const Duration(milliseconds: 80),
@@ -439,7 +443,7 @@ void main() {
       expect(batches, 0);
     });
 
-    test('empty batch is never executed', () async {
+    testVirtual('empty batch is never executed', () async {
       var batches = 0;
       final batcher = BatchThrottler(
         duration: const Duration(milliseconds: 60),
@@ -453,7 +457,7 @@ void main() {
       batcher.dispose();
     });
 
-    test('concurrent batch calls are thread-safe', () async {
+    testVirtual('concurrent batch calls are thread-safe', () async {
       var totalBatched = 0;
       final batcher = BatchThrottler(
         duration: const Duration(milliseconds: 80),
@@ -499,7 +503,8 @@ void main() {
       debouncer.dispose();
     });
 
-    test('call() during active async execution: new call wins', () async {
+    testVirtual('call() during active async execution: new call wins',
+        () async {
       final debouncer =
           AsyncDebouncer(duration: const Duration(milliseconds: 30));
       final log = <String>[];
@@ -601,7 +606,8 @@ void main() {
       }
     });
 
-    test('resetOnError: true resets state after callback throws', () async {
+    testVirtual('resetOnError: true resets state after callback throws',
+        () async {
       var calls = 0;
       Object? caughtError;
       final debouncer = AsyncDebouncer(
@@ -634,7 +640,8 @@ void main() {
   // ─── ConcurrentAsyncThrottler Stress ────────────────────────────────────
 
   group('ConcurrentAsyncThrottler stress', () {
-    test('drop mode: 50 concurrent calls → 1 executes, rest dropped', () async {
+    testVirtual('drop mode: 50 concurrent calls → 1 executes, rest dropped',
+        () async {
       final throttler = ConcurrentAsyncThrottler(
         mode: ConcurrencyMode.drop,
         maxDuration: const Duration(seconds: 2),
@@ -660,7 +667,7 @@ void main() {
       throttler.dispose();
     });
 
-    test('enqueue mode: all calls execute in order', () async {
+    testVirtual('enqueue mode: all calls execute in order', () async {
       final throttler = ConcurrentAsyncThrottler(
         mode: ConcurrencyMode.enqueue,
         maxDuration: const Duration(seconds: 10),
@@ -680,7 +687,8 @@ void main() {
       throttler.dispose();
     });
 
-    test('replace mode: only the last call completes as executed', () async {
+    testVirtual('replace mode: only the last call completes as executed',
+        () async {
       final throttler = ConcurrentAsyncThrottler(
         mode: ConcurrencyMode.replace,
         maxDuration: const Duration(seconds: 5),
@@ -701,7 +709,8 @@ void main() {
       throttler.dispose();
     });
 
-    test('keepLatest mode: at most 2 tasks run (current + latest)', () async {
+    testVirtual('keepLatest mode: at most 2 tasks run (current + latest)',
+        () async {
       final throttler = ConcurrentAsyncThrottler(
         mode: ConcurrencyMode.keepLatest,
         maxDuration: const Duration(seconds: 5),
@@ -722,7 +731,7 @@ void main() {
       throttler.dispose();
     });
 
-    test('enqueue overflow (dropNewest): overflow calls return dropped',
+    testVirtual('enqueue overflow (dropNewest): overflow calls return dropped',
         () async {
       final throttler = ConcurrentAsyncThrottler(
         mode: ConcurrencyMode.enqueue,
@@ -751,7 +760,7 @@ void main() {
       throttler.dispose();
     });
 
-    test('reset() drains pending calls with dropped result', () async {
+    testVirtual('reset() drains pending calls with dropped result', () async {
       final throttler = ConcurrentAsyncThrottler(
         mode: ConcurrencyMode.enqueue,
         maxDuration: const Duration(seconds: 5),
@@ -778,7 +787,7 @@ void main() {
       throttler.dispose();
     });
 
-    test('dispose() drains all completers', () async {
+    testVirtual('dispose() drains all completers', () async {
       final throttler = ConcurrentAsyncThrottler(
         mode: ConcurrencyMode.enqueue,
         maxDuration: const Duration(seconds: 5),
@@ -798,7 +807,7 @@ void main() {
       }
     });
 
-    test('ThrottlerResult.when() used in MVVM emit pattern', () async {
+    testVirtual('ThrottlerResult.when() used in MVVM emit pattern', () async {
       final throttler = ConcurrentAsyncThrottler(
         mode: ConcurrencyMode.drop,
         maxDuration: const Duration(seconds: 2),
@@ -836,7 +845,8 @@ void main() {
       expect(log, ['ran', 'dropped']);
     });
 
-    test('callWithToken: cancelled task produces dropped result', () async {
+    testVirtual('callWithToken: cancelled task produces dropped result',
+        () async {
       final throttler = ConcurrentAsyncThrottler(
         mode: ConcurrencyMode.replace,
         maxDuration: const Duration(seconds: 5),
@@ -861,7 +871,8 @@ void main() {
   // ─── Memory Safety Under Stress ──────────────────────────────────────────
 
   group('Memory safety under stress', () {
-    test('dispose during pending debounce: no StateError or crash', () async {
+    testVirtual('dispose during pending debounce: no StateError or crash',
+        () async {
       final debouncer = Debouncer(duration: const Duration(milliseconds: 100));
       var executed = false;
 
@@ -872,7 +883,8 @@ void main() {
       expect(executed, false);
     });
 
-    test('dispose during in-flight async: callWithResult resolves safely',
+    testVirtual(
+        'dispose during in-flight async: callWithResult resolves safely',
         () async {
       final debouncer =
           AsyncDebouncer(duration: const Duration(milliseconds: 100));
@@ -914,7 +926,7 @@ void main() {
       throttler2.dispose();
     });
 
-    test('rate limiter dispose during refill timer: no crash', () async {
+    testVirtual('rate limiter dispose during refill timer: no crash', () async {
       final limiter = RateLimiter(
         maxTokens: 5,
         refillRate: 2,
@@ -927,7 +939,8 @@ void main() {
       // No crash after refill timer would have fired on disposed limiter
     });
 
-    test('batch throttler: dispose during active timer no crash', () async {
+    testVirtual('batch throttler: dispose during active timer no crash',
+        () async {
       var executed = false;
       final batcher = BatchThrottler(
         duration: const Duration(milliseconds: 200),
@@ -946,7 +959,7 @@ void main() {
   // ─── Boundary Conditions ─────────────────────────────────────────────────
 
   group('Boundary conditions', () {
-    test('Debouncer with 1ms duration fires near-immediately', () async {
+    testVirtual('Debouncer with 1ms duration fires near-immediately', () async {
       final debouncer = Debouncer(duration: const Duration(milliseconds: 1));
       var executed = false;
 
@@ -968,7 +981,7 @@ void main() {
       debouncer.dispose();
     });
 
-    test('Throttler with 1ms duration allows calls after 1ms', () async {
+    testVirtual('Throttler with 1ms duration allows calls after 1ms', () async {
       final throttler = Throttler(duration: const Duration(milliseconds: 1));
       var count = 0;
 
@@ -1004,7 +1017,8 @@ void main() {
       expect(out, 'got:42');
     });
 
-    test('flushAndAdd maxBatchSize:1 flushes on every new item', () async {
+    testVirtual('flushAndAdd maxBatchSize:1 flushes on every new item',
+        () async {
       var batches = 0;
       final batcher = BatchThrottler(
         duration: const Duration(milliseconds: 300),
@@ -1031,13 +1045,13 @@ void main() {
       final limiter = RateLimiter(
         maxTokens: 1,
         refillRate: 1,
-        refillInterval: const Duration(milliseconds: 100),
+        refillInterval: const Duration(milliseconds: 800),
       );
 
       expect(limiter.tryAcquire(), true);
       expect(limiter.tryAcquire(), false);
 
-      await Future.delayed(const Duration(milliseconds: 120));
+      await Future.delayed(const Duration(milliseconds: 900));
 
       expect(limiter.tryAcquire(), true);
       limiter.dispose();

@@ -3,6 +3,8 @@ import 'dart:async';
 import 'package:flutter_debounce_throttle/flutter_debounce_throttle.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import '../support/virtual_time.dart';
+
 // ─── Helpers ──────────────────────────────────────────────────────────────────
 
 class _SearchViewModel with EventLimiterMixin {
@@ -95,7 +97,7 @@ void main() {
   // ─── EventLimiterMixin Stress ────────────────────────────────────────────
 
   group('EventLimiterMixin stress', () {
-    test('50 unique debounce keys all fire independently', () async {
+    testVirtual('50 unique debounce keys all fire independently', () async {
       final controller = _MultiKeyController();
 
       for (var i = 0; i < 50; i++) {
@@ -108,7 +110,7 @@ void main() {
       controller.dispose();
     });
 
-    test('rapid calls on same key collapse to 1 execution', () async {
+    testVirtual('rapid calls on same key collapse to 1 execution', () async {
       final controller = _MultiKeyController();
 
       for (var i = 0; i < 100; i++) {
@@ -132,7 +134,7 @@ void main() {
       controller.dispose();
     });
 
-    test('cancelAll stops all pending debounces', () async {
+    testVirtual('cancelAll stops all pending debounces', () async {
       final controller = _MultiKeyController();
 
       for (var i = 0; i < 10; i++) {
@@ -147,7 +149,7 @@ void main() {
       controller.dispose();
     });
 
-    test('cancel(id) stops only the targeted key', () async {
+    testVirtual('cancel(id) stops only the targeted key', () async {
       final controller = _MultiKeyController();
 
       controller.debounceKey('target');
@@ -172,7 +174,7 @@ void main() {
       }, returnsNormally);
     });
 
-    test('isLimiterActive returns true while pending', () async {
+    testVirtual('isLimiterActive returns true while pending', () async {
       final controller = _MultiKeyController();
 
       controller.debounceKey('watch');
@@ -224,7 +226,8 @@ void main() {
   // ─── System: ViewModel (MVVM) Pattern ───────────────────────────────────
 
   group('System: ViewModel (MVVM) pattern', () {
-    test('rapid search input: only last query resolves with data', () async {
+    testVirtual('rapid search input: only last query resolves with data',
+        () async {
       final vm = _SearchViewModel();
 
       for (var i = 0; i < 5; i++) {
@@ -239,7 +242,7 @@ void main() {
       vm.dispose();
     });
 
-    test('cancelled searches increment cancelledCount', () async {
+    testVirtual('cancelled searches increment cancelledCount', () async {
       final vm = _SearchViewModel();
 
       for (var i = 0; i < 3; i++) {
@@ -253,7 +256,7 @@ void main() {
       vm.dispose();
     });
 
-    test('dispose during pending search: no crash', () async {
+    testVirtual('dispose during pending search: no crash', () async {
       final vm = _SearchViewModel();
       unawaited(vm.onSearch('query'));
       vm.dispose();
@@ -261,7 +264,8 @@ void main() {
       await Future.delayed(const Duration(milliseconds: 200));
     });
 
-    test('sequential searches (with gap) each complete successfully', () async {
+    testVirtual('sequential searches (with gap) each complete successfully',
+        () async {
       final vm = _SearchViewModel();
 
       unawaited(vm.onSearch('first'));
@@ -275,7 +279,8 @@ void main() {
       vm.dispose();
     });
 
-    test('ViewModel cancelAll + re-use: state resets correctly', () async {
+    testVirtual('ViewModel cancelAll + re-use: state resets correctly',
+        () async {
       final vm = _SearchViewModel();
 
       unawaited(vm.onSearch('first'));
@@ -295,7 +300,7 @@ void main() {
   // ─── System: BLoC Pattern ────────────────────────────────────────────────
 
   group('System: BLoC pattern', () {
-    test('rapid query events: only last emits Loaded', () async {
+    testVirtual('rapid query events: only last emits Loaded', () async {
       final bloc = _BlocLikeController();
 
       for (var i = 0; i < 5; i++) {
@@ -311,7 +316,7 @@ void main() {
       bloc.dispose();
     });
 
-    test('cancelled calls emit Idle state', () async {
+    testVirtual('cancelled calls emit Idle state', () async {
       final bloc = _BlocLikeController();
 
       for (var i = 0; i < 3; i++) {
@@ -325,7 +330,7 @@ void main() {
       bloc.dispose();
     });
 
-    test('sequential queries emit correct state sequence', () async {
+    testVirtual('sequential queries emit correct state sequence', () async {
       final bloc = _BlocLikeController();
 
       unawaited(bloc.onQueryChanged('first'));
@@ -338,7 +343,7 @@ void main() {
       bloc.dispose();
     });
 
-    test('emit count matches expected (1 success per burst)', () async {
+    testVirtual('emit count matches expected (1 success per burst)', () async {
       final bloc = _BlocLikeController();
 
       // 3 bursts with gaps
@@ -360,7 +365,7 @@ void main() {
   // ─── System: Payment Button (Throttle Pattern) ───────────────────────────
 
   group('System: payment button (throttle pattern)', () {
-    test('rapid double-taps produce 1 payment, rest dropped', () async {
+    testVirtual('rapid double-taps produce 1 payment, rest dropped', () async {
       final ctrl = _PaymentController();
 
       // Simulate rapid taps in quick succession
@@ -375,7 +380,7 @@ void main() {
       ctrl.dispose();
     });
 
-    test('payment after cooldown succeeds again', () async {
+    testVirtual('payment after cooldown succeeds again', () async {
       final ctrl = _PaymentController();
 
       ctrl.submitPayment();
@@ -388,7 +393,7 @@ void main() {
       ctrl.dispose();
     });
 
-    test('burst then cooldown: exactly N executions across N windows',
+    testVirtual('burst then cooldown: exactly N executions across N windows',
         () async {
       final ctrl = _PaymentController();
 
@@ -418,7 +423,8 @@ void main() {
   // ─── System: High-Frequency UI Events ───────────────────────────────────
 
   group('System: high-frequency UI events', () {
-    test('scroll handler: 60fps events throttled to reasonable rate', () async {
+    testVirtual('scroll handler: 60fps events throttled to reasonable rate',
+        () async {
       final controller = _MultiKeyController();
       var scrollHandled = 0;
 
@@ -439,7 +445,7 @@ void main() {
       controller.dispose();
     });
 
-    test('resize handler: debounced to fire once after pause', () async {
+    testVirtual('resize handler: debounced to fire once after pause', () async {
       final controller = _MultiKeyController();
 
       // Simulate rapid resize events
@@ -458,7 +464,7 @@ void main() {
       controller.dispose();
     });
 
-    test('keyboard input: debounce prevents search on every keystroke',
+    testVirtual('keyboard input: debounce prevents search on every keystroke',
         () async {
       final controller = _MultiKeyController();
       const input = 'hello world';
@@ -478,7 +484,7 @@ void main() {
       controller.dispose();
     });
 
-    test('button with throttle: prevents double-submit', () async {
+    testVirtual('button with throttle: prevents double-submit', () async {
       final controller = _MultiKeyController();
 
       // Simulate rapid clicks (double-tap)
@@ -492,7 +498,8 @@ void main() {
       controller.dispose();
     });
 
-    test('window resize: trailing-only debounce fires after silence', () async {
+    testVirtual('window resize: trailing-only debounce fires after silence',
+        () async {
       final controller = _MultiKeyController();
 
       for (var i = 0; i < 10; i++) {
@@ -514,7 +521,8 @@ void main() {
   // ─── System: Mixed Patterns ──────────────────────────────────────────────
 
   group('System: mixed debounce + throttle patterns', () {
-    test('independent debounce and throttle on same controller work together',
+    testVirtual(
+        'independent debounce and throttle on same controller work together',
         () async {
       final controller = _MultiKeyController();
       var throttleCount = 0;
@@ -543,7 +551,7 @@ void main() {
       controller.dispose();
     });
 
-    test('separate IDs never interfere with each other', () async {
+    testVirtual('separate IDs never interfere with each other', () async {
       final controller = _MultiKeyController();
 
       // Throttle A: fires immediately
@@ -563,7 +571,8 @@ void main() {
       controller.dispose();
     });
 
-    test('remove(id) frees a key so it can be reused without stale state',
+    testVirtual(
+        'remove(id) frees a key so it can be reused without stale state',
         () async {
       final controller = _MultiKeyController();
 
@@ -579,7 +588,7 @@ void main() {
       controller.dispose();
     });
 
-    test('EventLimiterMixin: 20 mixed keys + cancelAll = clean state',
+    testVirtual('EventLimiterMixin: 20 mixed keys + cancelAll = clean state',
         () async {
       final controller = _MultiKeyController();
 
@@ -597,7 +606,7 @@ void main() {
       controller.dispose();
     });
 
-    test('debounce + throttle on same key ID are independent namespaces',
+    testVirtual('debounce + throttle on same key ID are independent namespaces',
         () async {
       final controller = _MultiKeyController();
       var debounced = 0;
@@ -620,7 +629,8 @@ void main() {
   // ─── System: Dispose Safety ──────────────────────────────────────────────
 
   group('System: dispose safety', () {
-    test('dispose during debounce pending: callback never fires', () async {
+    testVirtual('dispose during debounce pending: callback never fires',
+        () async {
       final controller = _MultiKeyController();
 
       controller.debounceKey('pending');
@@ -631,7 +641,7 @@ void main() {
       expect(controller.totalDebounces, 0);
     });
 
-    test('dispose during throttle lock: no crash after timer would fire',
+    testVirtual('dispose during throttle lock: no crash after timer would fire',
         () async {
       final controller = _MultiKeyController();
 
@@ -642,7 +652,7 @@ void main() {
       // No crash
     });
 
-    test('ViewModel dispose during pending search: no callbacks fire',
+    testVirtual('ViewModel dispose during pending search: no callbacks fire',
         () async {
       final vm = _SearchViewModel();
 
@@ -653,7 +663,8 @@ void main() {
       expect(vm.searchCount, 0);
     });
 
-    test('BLoC dispose: cancellation produces Idle (not Loaded)', () async {
+    testVirtual('BLoC dispose: cancellation produces Idle (not Loaded)',
+        () async {
       final bloc = _BlocLikeController();
 
       unawaited(bloc.onQueryChanged('search'));
@@ -666,7 +677,8 @@ void main() {
       expect(bloc.states, isNot(contains('Loaded(1)')));
     });
 
-    test('multiple controllers disposed concurrently: no cross-contamination',
+    testVirtual(
+        'multiple controllers disposed concurrently: no cross-contamination',
         () async {
       final controllers = List.generate(10, (_) => _MultiKeyController());
 
@@ -685,7 +697,8 @@ void main() {
       }
     });
 
-    test('cancel + re-use cycle 10 times: consistent behavior', () async {
+    testVirtual('cancel + re-use cycle 10 times: consistent behavior',
+        () async {
       final controller = _MultiKeyController();
 
       for (var cycle = 0; cycle < 10; cycle++) {
@@ -706,7 +719,8 @@ void main() {
       expect(() => controller.debounceKey('late'), returnsNormally);
     });
 
-    test('all keys removed via remove() individually: callbacks all suppressed',
+    testVirtual(
+        'all keys removed via remove() individually: callbacks all suppressed',
         () async {
       final controller = _MultiKeyController();
       const keyCount = 5;

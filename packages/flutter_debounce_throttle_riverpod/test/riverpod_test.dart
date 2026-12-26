@@ -4,39 +4,28 @@ import 'package:flutter_debounce_throttle_riverpod/flutter_debounce_throttle_riv
 import 'package:riverpod/riverpod.dart';
 import 'package:test/test.dart';
 
-// ─── Fake Ref ─────────────────────────────────────────────────────────────────
+import 'support/virtual_time.dart';
 
-/// Minimal Ref-like that captures onDispose callbacks for testing.
-class _FakeRef {
-  final List<void Function()> _onDispose = [];
+// ─── Test provider ────────────────────────────────────────────────────────────
 
-  void onDispose(void Function() cb) => _onDispose.add(cb);
-
-  void dispose() {
-    for (final cb in _onDispose) {
-      cb();
-    }
-    _onDispose.clear();
+/// A real provider whose [ref] is exposed and whose lifecycle the test controls.
+///
+/// `Ref` is sealed in Riverpod 3, so it cannot be faked.
+class _TestProvider {
+  _TestProvider() {
+    _container.read(Provider<void>((ref) => this.ref = ref));
   }
-}
 
-class _FakeRiverpodRef implements Ref {
-  final _fake = _FakeRef();
+  final _container = ProviderContainer();
+  late final Ref ref;
 
-  @override
-  void onDispose(void Function() cb) => _fake.onDispose(cb);
-
-  void simulateDispose() => _fake.dispose();
-
-  // Stub remaining Ref members — not used in tests
-  @override
-  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+  void dispose() => _container.dispose();
 }
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
 
-EventLimiterController _controller(_FakeRiverpodRef ref) =>
-    EventLimiterController(ref);
+EventLimiterController _controller(_TestProvider provider) =>
+    EventLimiterController(provider.ref);
 
 // ─── Tests ────────────────────────────────────────────────────────────────────
 
@@ -44,10 +33,16 @@ void main() {
   // ─── Constructor & Lifecycle ─────────────────────────────────────────────
 
   group('EventLimiterController — lifecycle', () {
-    test('registers onDispose with ref on construction', () {
-      final ref = _FakeRiverpodRef();
-      _controller(ref);
-      expect(ref._fake._onDispose.length, 1);
+    test('is disposed together with the provider', () {
+      final provider = _TestProvider();
+      final ctrl = _controller(provider);
+      ctrl.throttle('x', () {});
+      expect(ctrl.isActive('x'), isTrue);
+
+      provider.dispose();
+
+      expect(ctrl.isActive('x'), isFalse);
+      ctrl.throttle('x', () => fail('must not run after dispose'));
     });
 
     test('standalone() does not register ref.onDispose', () {
@@ -58,20 +53,20 @@ void main() {
     });
 
     test('ref.eventLimiter() extension creates controller', () {
-      final ref = _FakeRiverpodRef();
-      final ctrl = ref.eventLimiter();
+      final provider = _TestProvider();
+      final ctrl = provider.ref.eventLimiter();
       expect(ctrl, isA<EventLimiterController>());
     });
 
-    test('cancelAll is called when provider is disposed', () async {
-      final ref = _FakeRiverpodRef();
-      final ctrl = _controller(ref);
+    testVirtual('cancelAll is called when provider is disposed', () async {
+      final provider = _TestProvider();
+      final ctrl = _controller(provider);
       var fired = false;
 
       ctrl.debounce('x', () => fired = true,
           duration: const Duration(milliseconds: 200));
 
-      ref.simulateDispose(); // triggers cancelAll via onDispose
+      provider.dispose(); // triggers cancelAll via onDispose
 
       await Future.delayed(const Duration(milliseconds: 300));
       expect(fired, false); // debounce was cancelled
@@ -86,10 +81,10 @@ void main() {
       }, returnsNormally);
     });
 
-    test('calls after dispose are silently dropped', () async {
-      final ref = _FakeRiverpodRef();
-      final ctrl = _controller(ref);
-      ref.simulateDispose();
+    testVirtual('calls after dispose are silently dropped', () async {
+      final provider = _TestProvider();
+      final ctrl = _controller(provider);
+      provider.dispose();
 
       var fired = false;
       ctrl.debounce('x', () => fired = true);
@@ -101,27 +96,27 @@ void main() {
     });
 
     test('multiple providers each get independent controllers', () {
-      final ref1 = _FakeRiverpodRef();
-      final ref2 = _FakeRiverpodRef();
+      final provider1 = _TestProvider();
+      final provider2 = _TestProvider();
 
-      final ctrl1 = _controller(ref1);
-      final ctrl2 = _controller(ref2);
+      final ctrl1 = _controller(provider1);
+      final ctrl2 = _controller(provider2);
 
       expect(identical(ctrl1, ctrl2), false);
 
-      ref1.simulateDispose();
+      provider1.dispose();
       // ctrl2 still usable
       expect(() => ctrl2.debounce('x', () {}), returnsNormally);
-      ref2.simulateDispose();
+      provider2.dispose();
     });
   });
 
   // ─── Debounce ────────────────────────────────────────────────────────────
 
   group('EventLimiterController — debounce', () {
-    test('executes action after duration', () async {
-      final ref = _FakeRiverpodRef();
-      final ctrl = _controller(ref);
+    testVirtual('executes action after duration', () async {
+      final provider = _TestProvider();
+      final ctrl = _controller(provider);
       var count = 0;
 
       ctrl.debounce('x', () => count++,
@@ -130,12 +125,12 @@ void main() {
 
       await Future.delayed(const Duration(milliseconds: 120));
       expect(count, 1);
-      ref.simulateDispose();
+      provider.dispose();
     });
 
-    test('100 rapid calls collapse to 1 execution', () async {
-      final ref = _FakeRiverpodRef();
-      final ctrl = _controller(ref);
+    testVirtual('100 rapid calls collapse to 1 execution', () async {
+      final provider = _TestProvider();
+      final ctrl = _controller(provider);
       var count = 0;
 
       for (var i = 0; i < 100; i++) {
@@ -145,12 +140,12 @@ void main() {
 
       await Future.delayed(const Duration(milliseconds: 120));
       expect(count, 1);
-      ref.simulateDispose();
+      provider.dispose();
     });
 
-    test('last value wins', () async {
-      final ref = _FakeRiverpodRef();
-      final ctrl = _controller(ref);
+    testVirtual('last value wins', () async {
+      final provider = _TestProvider();
+      final ctrl = _controller(provider);
       var last = 0;
 
       for (var i = 1; i <= 10; i++) {
@@ -161,12 +156,12 @@ void main() {
 
       await Future.delayed(const Duration(milliseconds: 120));
       expect(last, 10);
-      ref.simulateDispose();
+      provider.dispose();
     });
 
-    test('different IDs are independent', () async {
-      final ref = _FakeRiverpodRef();
-      final ctrl = _controller(ref);
+    testVirtual('different IDs are independent', () async {
+      final provider = _TestProvider();
+      final ctrl = _controller(provider);
       final log = <String>[];
 
       ctrl.debounce('a', () => log.add('a'),
@@ -176,12 +171,12 @@ void main() {
 
       await Future.delayed(const Duration(milliseconds: 120));
       expect(log, containsAll(['a', 'b']));
-      ref.simulateDispose();
+      provider.dispose();
     });
 
-    test('cancel(id) prevents specific debounce from firing', () async {
-      final ref = _FakeRiverpodRef();
-      final ctrl = _controller(ref);
+    testVirtual('cancel(id) prevents specific debounce from firing', () async {
+      final provider = _TestProvider();
+      final ctrl = _controller(provider);
       var fired = false;
 
       ctrl.debounce('x', () => fired = true,
@@ -190,12 +185,12 @@ void main() {
 
       await Future.delayed(const Duration(milliseconds: 150));
       expect(fired, false);
-      ref.simulateDispose();
+      provider.dispose();
     });
 
-    test('cancelAll() stops all pending debounces', () async {
-      final ref = _FakeRiverpodRef();
-      final ctrl = _controller(ref);
+    testVirtual('cancelAll() stops all pending debounces', () async {
+      final provider = _TestProvider();
+      final ctrl = _controller(provider);
       var count = 0;
 
       for (var i = 0; i < 5; i++) {
@@ -207,12 +202,12 @@ void main() {
 
       await Future.delayed(const Duration(milliseconds: 150));
       expect(count, 0);
-      ref.simulateDispose();
+      provider.dispose();
     });
 
-    test('reuse same ID: timer resets correctly', () async {
-      final ref = _FakeRiverpodRef();
-      final ctrl = _controller(ref);
+    testVirtual('reuse same ID: timer resets correctly', () async {
+      final provider = _TestProvider();
+      final ctrl = _controller(provider);
       var count = 0;
 
       ctrl.debounce('x', () => count++,
@@ -223,12 +218,12 @@ void main() {
 
       await Future.delayed(const Duration(milliseconds: 120));
       expect(count, 1);
-      ref.simulateDispose();
+      provider.dispose();
     });
 
-    test('sequential debounces (with gap) each execute once', () async {
-      final ref = _FakeRiverpodRef();
-      final ctrl = _controller(ref);
+    testVirtual('sequential debounces (with gap) each execute once', () async {
+      final provider = _TestProvider();
+      final ctrl = _controller(provider);
       var count = 0;
 
       ctrl.debounce('x', () => count++,
@@ -240,7 +235,7 @@ void main() {
       await Future.delayed(const Duration(milliseconds: 100));
 
       expect(count, 2);
-      ref.simulateDispose();
+      provider.dispose();
     });
   });
 
@@ -248,19 +243,19 @@ void main() {
 
   group('EventLimiterController — throttle', () {
     test('first call executes immediately', () {
-      final ref = _FakeRiverpodRef();
-      final ctrl = _controller(ref);
+      final provider = _TestProvider();
+      final ctrl = _controller(provider);
       var count = 0;
 
       ctrl.throttle('x', () => count++,
           duration: const Duration(milliseconds: 100));
       expect(count, 1);
-      ref.simulateDispose();
+      provider.dispose();
     });
 
     test('subsequent calls within duration are dropped', () {
-      final ref = _FakeRiverpodRef();
-      final ctrl = _controller(ref);
+      final provider = _TestProvider();
+      final ctrl = _controller(provider);
       var count = 0;
 
       for (var i = 0; i < 10; i++) {
@@ -269,12 +264,12 @@ void main() {
       }
 
       expect(count, 1);
-      ref.simulateDispose();
+      provider.dispose();
     });
 
-    test('allows execution after cooldown', () async {
-      final ref = _FakeRiverpodRef();
-      final ctrl = _controller(ref);
+    testVirtual('allows execution after cooldown', () async {
+      final provider = _TestProvider();
+      final ctrl = _controller(provider);
       var count = 0;
 
       ctrl.throttle('x', () => count++,
@@ -284,12 +279,12 @@ void main() {
           duration: const Duration(milliseconds: 50));
 
       expect(count, 2);
-      ref.simulateDispose();
+      provider.dispose();
     });
 
     test('different IDs throttle independently', () {
-      final ref = _FakeRiverpodRef();
-      final ctrl = _controller(ref);
+      final provider = _TestProvider();
+      final ctrl = _controller(provider);
       var aCount = 0;
       var bCount = 0;
 
@@ -302,12 +297,12 @@ void main() {
 
       expect(aCount, 1);
       expect(bCount, 1);
-      ref.simulateDispose();
+      provider.dispose();
     });
 
     test('cancel(id) stops throttle lock — next call executes', () async {
-      final ref = _FakeRiverpodRef();
-      final ctrl = _controller(ref);
+      final provider = _TestProvider();
+      final ctrl = _controller(provider);
       var count = 0;
 
       ctrl.throttle('x', () => count++,
@@ -317,17 +312,17 @@ void main() {
       ctrl.throttle('x', () => count++,
           duration: const Duration(milliseconds: 200));
       expect(count, 2);
-      ref.simulateDispose();
+      provider.dispose();
     });
 
     test('isActive returns true while locked', () async {
-      final ref = _FakeRiverpodRef();
-      final ctrl = _controller(ref);
+      final provider = _TestProvider();
+      final ctrl = _controller(provider);
 
       ctrl.throttle('x', () {}, duration: const Duration(milliseconds: 200));
       expect(ctrl.isActive('x'), true);
 
-      ref.simulateDispose();
+      provider.dispose();
     });
   });
 
@@ -335,8 +330,8 @@ void main() {
 
   group('EventLimiterController — debounceAsync', () {
     test('resolves with value after duration', () async {
-      final ref = _FakeRiverpodRef();
-      final ctrl = _controller(ref);
+      final provider = _TestProvider();
+      final ctrl = _controller(provider);
 
       final result = await ctrl.debounceAsync(
         'fetch',
@@ -345,13 +340,13 @@ void main() {
       );
 
       expect(result, 'data');
-      ref.simulateDispose();
+      provider.dispose();
     });
 
     test('rapid calls: only last resolves with value, rest return null',
         () async {
-      final ref = _FakeRiverpodRef();
-      final ctrl = _controller(ref);
+      final provider = _TestProvider();
+      final ctrl = _controller(provider);
 
       final futures = <Future<String?>>[];
       for (var i = 0; i < 5; i++) {
@@ -364,13 +359,13 @@ void main() {
       final nonNull = results.where((r) => r != null).toList();
       expect(nonNull.length, 1);
       expect(nonNull.first, 'result4');
-      ref.simulateDispose();
+      provider.dispose();
     });
 
     test('debounceAsyncResult distinguishes null value from cancellation',
         () async {
-      final ref = _FakeRiverpodRef();
-      final ctrl = _controller(ref);
+      final provider = _TestProvider();
+      final ctrl = _controller(provider);
 
       final f1 = ctrl.debounceAsyncResult<String?>(
         'search',
@@ -389,12 +384,12 @@ void main() {
       expect(r1.isCancelled, true);
       expect(r2.isSuccess, true);
       expect(r2.value, 'data');
-      ref.simulateDispose();
+      provider.dispose();
     });
 
     test('debounceAsyncResult.when() maps to correct branch', () async {
-      final ref = _FakeRiverpodRef();
-      final ctrl = _controller(ref);
+      final provider = _TestProvider();
+      final ctrl = _controller(provider);
       final log = <String>[];
 
       final result = await ctrl.debounceAsyncResult<List<String>>(
@@ -409,12 +404,12 @@ void main() {
       );
 
       expect(log, ['loaded:2']);
-      ref.simulateDispose();
+      provider.dispose();
     });
 
     test('cancellation from provider dispose resolves as null', () async {
-      final ref = _FakeRiverpodRef();
-      final ctrl = _controller(ref);
+      final provider = _TestProvider();
+      final ctrl = _controller(provider);
 
       final future = ctrl.debounceAsync<String>(
         'fetch',
@@ -422,15 +417,15 @@ void main() {
         duration: const Duration(milliseconds: 300),
       );
 
-      ref.simulateDispose(); // cancels pending debounce
+      provider.dispose(); // cancels pending debounce
 
       final result = await future;
       expect(result, isNull);
     });
 
     test('cancel(id) resolves future as null', () async {
-      final ref = _FakeRiverpodRef();
-      final ctrl = _controller(ref);
+      final provider = _TestProvider();
+      final ctrl = _controller(provider);
 
       final future = ctrl.debounceAsync<String>(
         'fetch',
@@ -447,9 +442,9 @@ void main() {
   // ─── Async Throttle ───────────────────────────────────────────────────────
 
   group('EventLimiterController — throttleAsync', () {
-    test('first call executes, concurrent calls are ignored', () async {
-      final ref = _FakeRiverpodRef();
-      final ctrl = _controller(ref);
+    testVirtual('first call executes, concurrent calls are ignored', () async {
+      final provider = _TestProvider();
+      final ctrl = _controller(provider);
       var count = 0;
 
       // Fire and forget first (slow)
@@ -468,12 +463,12 @@ void main() {
 
       await Future.delayed(const Duration(milliseconds: 200));
       expect(count, 1);
-      ref.simulateDispose();
+      provider.dispose();
     });
 
-    test('executes after previous completes', () async {
-      final ref = _FakeRiverpodRef();
-      final ctrl = _controller(ref);
+    testVirtual('executes after previous completes', () async {
+      final provider = _TestProvider();
+      final ctrl = _controller(provider);
       var count = 0;
 
       await ctrl.throttleAsync(
@@ -492,7 +487,7 @@ void main() {
       );
 
       expect(count, 2);
-      ref.simulateDispose();
+      provider.dispose();
     });
   });
 
@@ -500,40 +495,40 @@ void main() {
 
   group('EventLimiterController — isActive', () {
     test('isActive false for unknown key', () {
-      final ref = _FakeRiverpodRef();
-      final ctrl = _controller(ref);
+      final provider = _TestProvider();
+      final ctrl = _controller(provider);
       expect(ctrl.isActive('unknown'), false);
-      ref.simulateDispose();
+      provider.dispose();
     });
 
     test('isActive true while debounce pending', () async {
-      final ref = _FakeRiverpodRef();
-      final ctrl = _controller(ref);
+      final provider = _TestProvider();
+      final ctrl = _controller(provider);
 
       ctrl.debounce('x', () {}, duration: const Duration(milliseconds: 200));
       expect(ctrl.isActive('x'), true);
 
-      ref.simulateDispose();
+      provider.dispose();
     });
 
     test('isActive false after cancel', () {
-      final ref = _FakeRiverpodRef();
-      final ctrl = _controller(ref);
+      final provider = _TestProvider();
+      final ctrl = _controller(provider);
 
       ctrl.debounce('x', () {}, duration: const Duration(milliseconds: 200));
       ctrl.cancel('x');
 
       expect(ctrl.isActive('x'), false);
-      ref.simulateDispose();
+      provider.dispose();
     });
   });
 
   // ─── Real-World: Search Notifier Simulation ───────────────────────────────
 
   group('Real-world: search notifier simulation', () {
-    test('debounced search: only last query reaches API', () async {
-      final ref = _FakeRiverpodRef();
-      final ctrl = _controller(ref);
+    testVirtual('debounced search: only last query reaches API', () async {
+      final provider = _TestProvider();
+      final ctrl = _controller(provider);
       final apiHits = <String>[];
 
       Future<void> onSearch(String query) async {
@@ -556,12 +551,12 @@ void main() {
       await Future.delayed(const Duration(milliseconds: 150));
 
       expect(apiHits, ['abc']); // Only the last query hit the API
-      ref.simulateDispose();
+      provider.dispose();
     });
 
-    test('throttled save: rapid saves produce 1 API call', () async {
-      final ref = _FakeRiverpodRef();
-      final ctrl = _controller(ref);
+    testVirtual('throttled save: rapid saves produce 1 API call', () async {
+      final provider = _TestProvider();
+      final ctrl = _controller(provider);
       var saveCount = 0;
 
       for (var i = 0; i < 10; i++) {
@@ -571,12 +566,12 @@ void main() {
       }
 
       expect(saveCount, 1);
-      ref.simulateDispose();
+      provider.dispose();
     });
 
-    test('provider dispose cancels in-flight debounce', () async {
-      final ref = _FakeRiverpodRef();
-      final ctrl = _controller(ref);
+    testVirtual('provider dispose cancels in-flight debounce', () async {
+      final provider = _TestProvider();
+      final ctrl = _controller(provider);
       var stateUpdated = false;
 
       unawaited(ctrl.debounceAsync<String>(
@@ -591,16 +586,17 @@ void main() {
       }));
 
       await Future.delayed(const Duration(milliseconds: 60));
-      ref.simulateDispose(); // Provider invalidated
+      provider.dispose(); // Provider invalidated
 
       await Future.delayed(const Duration(milliseconds: 200));
       expect(stateUpdated, false); // State not updated after dispose
     });
 
-    test('DebounceResult.when() enables clean BLoC/Notifier emit pattern',
+    testVirtual(
+        'DebounceResult.when() enables clean BLoC/Notifier emit pattern',
         () async {
-      final ref = _FakeRiverpodRef();
-      final ctrl = _controller(ref);
+      final provider = _TestProvider();
+      final ctrl = _controller(provider);
       final states = <String>[];
 
       Future<void> onQuery(String query) async {
@@ -627,12 +623,13 @@ void main() {
       final loaded = states.where((s) => s.startsWith('Loaded'));
       expect(loaded.length, 1);
       expect(loaded.first, 'Loaded(1)');
-      ref.simulateDispose();
+      provider.dispose();
     });
 
-    test('multiple operations on same controller are independent', () async {
-      final ref = _FakeRiverpodRef();
-      final ctrl = _controller(ref);
+    testVirtual('multiple operations on same controller are independent',
+        () async {
+      final provider = _TestProvider();
+      final ctrl = _controller(provider);
       var searchCount = 0;
       var saveCount = 0;
 
@@ -653,14 +650,14 @@ void main() {
 
       expect(searchCount, 1);
       expect(saveCount, 1);
-      ref.simulateDispose();
+      provider.dispose();
     });
   });
 
   // ─── Standalone Usage ─────────────────────────────────────────────────────
 
   group('EventLimiterController.standalone', () {
-    test('debounce works without ref', () async {
+    testVirtual('debounce works without ref', () async {
       final ctrl = EventLimiterController.standalone();
       var count = 0;
 
@@ -672,7 +669,7 @@ void main() {
       ctrl.dispose();
     });
 
-    test('dispose cancels pending timers', () async {
+    testVirtual('dispose cancels pending timers', () async {
       final ctrl = EventLimiterController.standalone();
       var fired = false;
 

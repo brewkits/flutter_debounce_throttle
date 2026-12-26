@@ -8,9 +8,8 @@ Thank you for your interest in contributing! This document covers how to contrib
 
 ### Prerequisites
 
-- Dart SDK `^3.0.0`
-- Flutter SDK `>=3.0.0`
-- Melos: `dart pub global activate melos`
+- Flutter 3.44 or newer (the version that CI uses is in `.github/workflows/ci.yml`)
+- Melos 6: `dart pub global activate melos 6.3.3` (Melos 7 needs pub workspaces, which this repository does not use)
 
 ### Setup
 
@@ -30,7 +29,13 @@ melos run test
 cd packages/dart_debounce_throttle && dart test
 
 # Flutter package only
-flutter test test/
+cd packages/flutter_debounce_throttle && flutter test
+
+# Tests plus the coverage limit that CI enforces
+tool/check_coverage.sh flutter_debounce_throttle
+
+# Compile the Dart samples in the documentation
+dart tool/check_doc_snippets.dart
 ```
 
 ### Code Style
@@ -83,9 +88,9 @@ Before publishing:
 - [ ] CHANGELOG updated for all packages
 - [ ] Version bumped in all relevant `pubspec.yaml` files
 - [ ] README Installation section shows latest version
-- [ ] Test count badges are up to date
+- [ ] Documentation samples compile (`dart tool/check_doc_snippets.dart`)
 - [ ] At least 2 weeks since last release
-- [ ] Dry-run publish succeeds (`melos run publish --dry-run`)
+- [ ] Dry-run publish succeeds (`dart pub publish --dry-run` in each package)
 
 ---
 
@@ -117,7 +122,7 @@ Open an issue with:
 
 ### PR Requirements
 
-- [ ] Tests added/updated
+- [ ] Tests added/updated; use `testVirtual` from `test/support/virtual_time.dart` for anything that waits
 - [ ] All existing tests pass
 - [ ] No new lint warnings
 - [ ] CHANGELOG updated
@@ -133,8 +138,9 @@ flutter_debounce_throttle/         ← Monorepo root
 │   ├── dart_debounce_throttle/    ← Pure Dart core (no Flutter deps)
 │   ├── flutter_debounce_throttle/ ← Flutter integration (widgets, mixin)
 │   ├── flutter_debounce_throttle_hooks/  ← Optional flutter_hooks integration
+│   ├── flutter_debounce_throttle_riverpod/  ← Optional Riverpod integration
 │   └── flutter_debounce_throttle_core/  ← Deprecated (renamed to dart_*)
-├── test/                          ← Integration test suite
+├── tool/                          ← Checks that CI runs
 ├── example/                       ← Flutter demo app
 ├── docs/                          ← API reference, best practices
 ├── melos.yaml                     ← Monorepo config

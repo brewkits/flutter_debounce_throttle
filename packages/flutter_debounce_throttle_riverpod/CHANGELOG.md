@@ -1,3 +1,11 @@
+## 1.0.3
+
+### Fixed
+- A new `duration` for an existing ID is applied.
+
+### Documentation
+- Examples declare the limiter `late` instead of `late final`, which threw `LateInitializationError` when the provider was rebuilt.
+
 ## 1.0.2
 
 - **Metadata**: Add missing CHANGELOG entries to fix pub.dev score validation.

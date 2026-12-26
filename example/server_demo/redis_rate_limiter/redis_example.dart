@@ -111,6 +111,7 @@ Future<void> init() async {
 Handler rateLimitMiddleware(Handler handler) {
   return (context) async {
     // Get client identifier (IP or user ID)
+    // Only trust this header if your own proxy sets it: clients can forge it.
     final ip = context.request.headers['x-forwarded-for'] ??
                context.request.headers['x-real-ip'] ??
                'unknown';
@@ -247,6 +248,7 @@ Future<void> example4MultiTierLimiting() async {
 // middleware/multi_tier_rate_limit.dart
 Handler multiTierRateLimitMiddleware(Handler handler) {
   return (context) async {
+    // Only trust this header if your own proxy sets it: clients can forge it.
     final ip = context.request.headers['x-forwarded-for'] ?? 'unknown';
     final userId = context.read<User?>()?.id ?? 'anonymous';
 

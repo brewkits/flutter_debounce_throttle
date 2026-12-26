@@ -125,7 +125,7 @@ class SearchState {
 }
 
 class SearchNotifier extends Notifier<SearchState> {
-  late final EventLimiterController _limiter;
+  late EventLimiterController _limiter;
 
   @override
   SearchState build() {
@@ -315,7 +315,7 @@ class _SearchTabState extends ConsumerState<_SearchTab> {
           const SizedBox(height: 16),
           _CodeSnippet('''// Notifier with auto-disposing limiter
 class SearchNotifier extends Notifier<SearchState> {
-  late final EventLimiterController _limiter;
+  late EventLimiterController _limiter;
 
   @override
   SearchState build() {
@@ -374,7 +374,7 @@ class SubmitState {
 }
 
 class SubmitNotifier extends Notifier<SubmitState> {
-  late final EventLimiterController _limiter;
+  late EventLimiterController _limiter;
 
   @override
   SubmitState build() {
@@ -523,7 +523,7 @@ class _SubmitTab extends ConsumerWidget {
           const SizedBox(height: 24),
           _CodeSnippet('''// Throttle with 3-second lock window
 class SubmitNotifier extends Notifier<SubmitState> {
-  late final EventLimiterController _limiter;
+  late EventLimiterController _limiter;
 
   @override
   SubmitState build() {
@@ -570,7 +570,7 @@ final logNotifierProvider =
     NotifierProvider<LogNotifier, List<String>>(LogNotifier.new);
 
 class AutoDisposeSearchNotifier extends Notifier<SearchState> {
-  late final EventLimiterController _limiter;
+  late EventLimiterController _limiter;
 
   @override
   SearchState build() {
@@ -789,7 +789,7 @@ class _AutoDisposeTabState extends ConsumerState<_AutoDisposeTab> {
           const SizedBox(height: 12),
           _CodeSnippet('''// ref.onDispose fires when provider is invalidated
 class AutoDisposeSearchNotifier extends Notifier<SearchState> {
-  late final EventLimiterController _limiter;
+  late EventLimiterController _limiter;
 
   @override
   SearchState build() {

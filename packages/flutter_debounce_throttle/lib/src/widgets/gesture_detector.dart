@@ -3,7 +3,7 @@
 // Provides a drop-in replacement for GestureDetector with built-in throttling.
 
 import 'package:flutter/gestures.dart';
-import 'package:flutter/material.dart';
+import 'package:flutter/widgets.dart';
 import 'package:dart_debounce_throttle/dart_debounce_throttle.dart';
 
 /// Preset throttle durations for common display refresh rates.
@@ -42,7 +42,7 @@ class ThrottleDuration {
   ThrottleDuration._();
 }
 
-/// Throttled gesture detector with full GestureDetector API support.
+/// A [GestureDetector] whose callbacks are throttled.
 ///
 /// This widget wraps Flutter's [GestureDetector] and automatically throttles
 /// all gesture callbacks to prevent rapid-fire events and improve UX.
@@ -50,9 +50,12 @@ class ThrottleDuration {
 /// **Key features:**
 /// - Throttles discrete events (tap, long press, double tap) with configurable duration
 /// - Throttles continuous events (pan, scale, drag) at 60fps by default for smooth animations
-/// - Drop-in replacement for [GestureDetector] with identical API
+/// - Takes the same callbacks as [GestureDetector]
 /// - Automatic cleanup on dispose
 /// - Separate throttling for different event types
+/// - Skipped movement is merged into the next update, so deltas always add up
+/// - Each discrete gesture is allowed or blocked as a whole, so `onTapDown`,
+///   `onTapUp` and `onTap` of one tap always arrive together
 ///
 /// **Event categories:**
 /// 1. **Discrete events** (throttled with [discreteDuration]):
@@ -160,10 +163,10 @@ class ThrottledGestureDetector extends StatefulWidget {
   /// )
   /// ```
   ///
-  /// **Example - Device-adaptive:**
+  /// **Example - Match the display:**
   /// ```dart
-  /// final refreshRate = MediaQuery.of(context).devicePixelRatio >= 3.0 ? 120 : 60;
-  /// final duration = Duration(milliseconds: (1000 / refreshRate).round());
+  /// final hertz = View.of(context).display.refreshRate;
+  /// final duration = Duration(microseconds: (1000000 / hertz).round());
   /// ```
   ///
   /// Default: 16ms (~60fps) for smooth animations.
@@ -412,17 +415,128 @@ class ThrottledGestureDetector extends StatefulWidget {
       _ThrottledGestureDetectorState();
 }
 
+/// Admits or blocks one kind of discrete gesture as a whole.
+///
+/// The decision is made when a gesture begins and applies to every callback of
+/// that gesture, so handlers always see matching down/up or start/end pairs.
+/// The throttle window starts when an admitted gesture completes; a cancelled
+/// gesture does not start one.
+class _GestureGate {
+  _GestureGate(Duration duration) : _window = Throttler(duration: duration);
+
+  final Throttler _window;
+  bool _admitted = true;
+
+  set duration(Duration value) => _window.duration = value;
+
+  void begin() => _admitted = !_window.isThrottled;
+
+  void complete() {
+    if (_admitted) _window.call(() {});
+  }
+
+  void run(VoidCallback? callback) {
+    if (_admitted) callback?.call();
+  }
+
+  /// Runs a cancel callback, unless the gesture it belongs to was blocked.
+  void cancel(VoidCallback? callback) {
+    run(callback);
+    _admitted = true;
+  }
+
+  void dispose() => _window.dispose();
+}
+
+/// Throttles the updates of one movement gesture without losing distance.
+///
+/// Skipped updates are merged into the next one that is delivered, so the sum
+/// of the reported deltas always matches the real movement. Whatever is still
+/// held back when the gesture ends is delivered right before the end callback.
+class _MovementThrottle<D> {
+  _MovementThrottle(this._merge);
+
+  final D Function(D skipped, D next) _merge;
+  D? _skipped;
+
+  void update(HighFrequencyThrottler throttler, D details, void Function(D) f) {
+    final skipped = _skipped;
+    final merged = skipped == null ? details : _merge(skipped, details);
+    _skipped = merged;
+    throttler.call(() {
+      _skipped = null;
+      f(merged);
+    });
+  }
+
+  void flush(void Function(D)? f) {
+    final skipped = _skipped;
+    _skipped = null;
+    if (skipped != null) f?.call(skipped);
+  }
+
+  void clear() => _skipped = null;
+}
+
+DragUpdateDetails _mergeDrag(DragUpdateDetails a, DragUpdateDetails b) {
+  final primaryA = a.primaryDelta;
+  final primaryB = b.primaryDelta;
+  return DragUpdateDetails(
+    sourceTimeStamp: b.sourceTimeStamp,
+    delta: a.delta + b.delta,
+    primaryDelta:
+        primaryA == null || primaryB == null ? null : primaryA + primaryB,
+    globalPosition: b.globalPosition,
+    localPosition: b.localPosition,
+  );
+}
+
+ScaleUpdateDetails _mergeScale(ScaleUpdateDetails a, ScaleUpdateDetails b) =>
+    ScaleUpdateDetails(
+      focalPoint: b.focalPoint,
+      localFocalPoint: b.localFocalPoint,
+      scale: b.scale,
+      horizontalScale: b.horizontalScale,
+      verticalScale: b.verticalScale,
+      rotation: b.rotation,
+      pointerCount: b.pointerCount,
+      focalPointDelta: a.focalPointDelta + b.focalPointDelta,
+      sourceTimeStamp: b.sourceTimeStamp,
+    );
+
 class _ThrottledGestureDetectorState extends State<ThrottledGestureDetector> {
-  /// Throttler for discrete events (tap, long press, etc).
-  late final Throttler _discreteThrottler;
+  // One gate per gesture kind: a tap-down that turns into a long press must not
+  // use up the long press's window.
+  late final _GestureGate _tap = _GestureGate(widget.discreteDuration);
+  late final _GestureGate _secondaryTap = _GestureGate(widget.discreteDuration);
+  late final _GestureGate _tertiaryTap = _GestureGate(widget.discreteDuration);
+  late final _GestureGate _doubleTap = _GestureGate(widget.discreteDuration);
+  late final _GestureGate _longPress = _GestureGate(widget.discreteDuration);
+  late final _GestureGate _secondaryLongPress =
+      _GestureGate(widget.discreteDuration);
+  late final _GestureGate _forcePress = _GestureGate(widget.discreteDuration);
+
+  late final List<_GestureGate> _gates = [
+    _tap,
+    _secondaryTap,
+    _tertiaryTap,
+    _doubleTap,
+    _longPress,
+    _secondaryLongPress,
+    _forcePress,
+  ];
+
+  final _verticalDrag = _MovementThrottle(_mergeDrag);
+  final _horizontalDrag = _MovementThrottle(_mergeDrag);
+  final _pan = _MovementThrottle(_mergeDrag);
+  final _scale = _MovementThrottle(_mergeScale);
 
   /// High-frequency throttler for continuous events (pan, scale, drag).
-  late final HighFrequencyThrottler _continuousThrottler;
+  late HighFrequencyThrottler _continuousThrottler;
 
   @override
   void initState() {
     super.initState();
-    _discreteThrottler = Throttler(duration: widget.discreteDuration);
     _continuousThrottler =
         HighFrequencyThrottler(duration: widget.continuousDuration);
   }
@@ -431,10 +545,11 @@ class _ThrottledGestureDetectorState extends State<ThrottledGestureDetector> {
   void didUpdateWidget(ThrottledGestureDetector oldWidget) {
     super.didUpdateWidget(oldWidget);
 
-    // Recreate throttlers if durations changed
+    // Applies to the next window; one that is already running keeps its length.
     if (oldWidget.discreteDuration != widget.discreteDuration) {
-      _discreteThrottler.dispose();
-      _discreteThrottler = Throttler(duration: widget.discreteDuration);
+      for (final gate in _gates) {
+        gate.duration = widget.discreteDuration;
+      }
     }
 
     if (oldWidget.continuousDuration != widget.continuousDuration) {
@@ -446,111 +561,256 @@ class _ThrottledGestureDetectorState extends State<ThrottledGestureDetector> {
 
   @override
   void dispose() {
-    _discreteThrottler.dispose();
+    for (final gate in _gates) {
+      gate.dispose();
+    }
     _continuousThrottler.dispose();
     super.dispose();
   }
 
-  /// Wrap discrete event callbacks (tap, long press, etc).
-  T? _wrapDiscrete<T>(T? callback) {
+  /// Throttles updates that carry absolute values only, so skipping is safe.
+  void Function(D)? _wrapContinuous<D>(
+    void Function(D)? callback, {
+    required _GestureGate gate,
+  }) {
     if (callback == null) return null;
-
-    // Handle VoidCallback
-    if (callback is VoidCallback) {
-      return (() => _discreteThrottler.call(callback)) as T;
-    }
-
-    // Handle callbacks with parameters (TapDown, TapUp, etc)
-    if (callback is Function) {
-      return ((dynamic details) => _discreteThrottler
-          .call(() => Function.apply(callback, [details]))) as T;
-    }
-
-    return callback;
+    return (details) =>
+        _continuousThrottler.call(() => gate.run(() => callback(details)));
   }
 
-  /// Wrap continuous event callbacks (pan update, scale update, drag update).
-  T? _wrapContinuous<T>(T? callback) {
+  void Function(D)? _wrapMovement<D>(
+    _MovementThrottle<D> movement,
+    void Function(D)? callback,
+  ) {
     if (callback == null) return null;
-
-    // All continuous callbacks take details parameter
-    if (callback is Function) {
-      return ((dynamic details) => _continuousThrottler
-          .call(() => Function.apply(callback, [details]))) as T;
-    }
-
-    return callback;
+    return (details) =>
+        movement.update(_continuousThrottler, details, callback);
   }
 
-  /// Don't throttle start/end callbacks - only update callbacks.
-  T? _noThrottle<T>(T? callback) => callback;
+  /// Delivers held-back movement before [onEnd].
+  void Function(E)? _wrapEnd<D, E>(
+    _MovementThrottle<D> movement,
+    void Function(D)? onUpdate,
+    void Function(E)? onEnd,
+  ) {
+    if (onUpdate == null) return onEnd;
+    return (details) {
+      movement.flush(onUpdate);
+      onEnd?.call(details);
+    };
+  }
+
+  VoidCallback? _wrapDragCancel(
+    _MovementThrottle<DragUpdateDetails> movement,
+    GestureDragUpdateCallback? onUpdate,
+    VoidCallback? onCancel,
+  ) {
+    if (onUpdate == null) return onCancel;
+    return () {
+      movement.clear();
+      onCancel?.call();
+    };
+  }
 
   @override
   Widget build(BuildContext context) {
+    final w = widget;
+    // The begin/complete callbacks of a gesture are registered whenever any
+    // handler of that gesture is set, because the gate depends on them.
+    final hasTap = w.onTap != null ||
+        w.onTapDown != null ||
+        w.onTapUp != null ||
+        w.onTapCancel != null;
+    final hasSecondaryTap = w.onSecondaryTap != null ||
+        w.onSecondaryTapDown != null ||
+        w.onSecondaryTapUp != null ||
+        w.onSecondaryTapCancel != null;
+    final hasTertiaryTap = w.onTertiaryTapDown != null ||
+        w.onTertiaryTapUp != null ||
+        w.onTertiaryTapCancel != null;
+    final hasDoubleTap = w.onDoubleTap != null ||
+        w.onDoubleTapDown != null ||
+        w.onDoubleTapCancel != null;
+    final hasLongPress = w.onLongPress != null ||
+        w.onLongPressStart != null ||
+        w.onLongPressMoveUpdate != null ||
+        w.onLongPressUp != null ||
+        w.onLongPressEnd != null;
+    final hasSecondaryLongPress = w.onSecondaryLongPress != null ||
+        w.onSecondaryLongPressStart != null ||
+        w.onSecondaryLongPressMoveUpdate != null ||
+        w.onSecondaryLongPressUp != null ||
+        w.onSecondaryLongPressEnd != null;
+    final hasForcePress = w.onForcePressStart != null ||
+        w.onForcePressPeak != null ||
+        w.onForcePressUpdate != null ||
+        w.onForcePressEnd != null;
+
     return GestureDetector(
-      behavior: widget.behavior,
-      excludeFromSemantics: widget.excludeFromSemantics,
-      dragStartBehavior: widget.dragStartBehavior,
-      // Tap gestures (throttle all)
-      onTap: _wrapDiscrete(widget.onTap),
-      onTapDown: _wrapDiscrete(widget.onTapDown),
-      onTapUp: _wrapDiscrete(widget.onTapUp),
-      onTapCancel: _wrapDiscrete(widget.onTapCancel),
-      onSecondaryTap: _wrapDiscrete(widget.onSecondaryTap),
-      onSecondaryTapDown: _wrapDiscrete(widget.onSecondaryTapDown),
-      onSecondaryTapUp: _wrapDiscrete(widget.onSecondaryTapUp),
-      onSecondaryTapCancel: _wrapDiscrete(widget.onSecondaryTapCancel),
-      onTertiaryTapDown: _wrapDiscrete(widget.onTertiaryTapDown),
-      onTertiaryTapUp: _wrapDiscrete(widget.onTertiaryTapUp),
-      onTertiaryTapCancel: _wrapDiscrete(widget.onTertiaryTapCancel),
-      // Double tap (throttle all)
-      onDoubleTap: _wrapDiscrete(widget.onDoubleTap),
-      onDoubleTapDown: _wrapDiscrete(widget.onDoubleTapDown),
-      onDoubleTapCancel: _wrapDiscrete(widget.onDoubleTapCancel),
-      // Long press (throttle discrete, no throttle for move update)
-      onLongPress: _wrapDiscrete(widget.onLongPress),
-      onLongPressStart: _wrapDiscrete(widget.onLongPressStart),
-      onLongPressMoveUpdate: _wrapContinuous(widget.onLongPressMoveUpdate),
-      onLongPressUp: _wrapDiscrete(widget.onLongPressUp),
-      onLongPressEnd: _wrapDiscrete(widget.onLongPressEnd),
-      onLongPressCancel: _wrapDiscrete(widget.onLongPressCancel),
-      onSecondaryLongPress: _wrapDiscrete(widget.onSecondaryLongPress),
-      onSecondaryLongPressStart:
-          _wrapDiscrete(widget.onSecondaryLongPressStart),
-      onSecondaryLongPressMoveUpdate:
-          _wrapContinuous(widget.onSecondaryLongPressMoveUpdate),
-      onSecondaryLongPressUp: _wrapDiscrete(widget.onSecondaryLongPressUp),
-      onSecondaryLongPressEnd: _wrapDiscrete(widget.onSecondaryLongPressEnd),
-      onSecondaryLongPressCancel:
-          _wrapDiscrete(widget.onSecondaryLongPressCancel),
+      behavior: w.behavior,
+      excludeFromSemantics: w.excludeFromSemantics,
+      dragStartBehavior: w.dragStartBehavior,
+      // Tap: down -> (up -> tap) | cancel
+      onTapDown: !hasTap
+          ? null
+          : (details) {
+              _tap.begin();
+              _tap.run(() => w.onTapDown?.call(details));
+            },
+      onTapUp: !hasTap
+          ? null
+          : (details) {
+              _tap.complete();
+              _tap.run(() => w.onTapUp?.call(details));
+            },
+      onTap: w.onTap == null ? null : () => _tap.run(w.onTap),
+      onTapCancel: !hasTap ? null : () => _tap.cancel(w.onTapCancel),
+      // Secondary tap: down -> (up -> tap) | cancel
+      onSecondaryTapDown: !hasSecondaryTap
+          ? null
+          : (details) {
+              _secondaryTap.begin();
+              _secondaryTap.run(() => w.onSecondaryTapDown?.call(details));
+            },
+      onSecondaryTapUp: !hasSecondaryTap
+          ? null
+          : (details) {
+              _secondaryTap.complete();
+              _secondaryTap.run(() => w.onSecondaryTapUp?.call(details));
+            },
+      onSecondaryTap: w.onSecondaryTap == null
+          ? null
+          : () => _secondaryTap.run(w.onSecondaryTap),
+      onSecondaryTapCancel: !hasSecondaryTap
+          ? null
+          : () => _secondaryTap.cancel(w.onSecondaryTapCancel),
+      // Tertiary tap: down -> up | cancel
+      onTertiaryTapDown: !hasTertiaryTap
+          ? null
+          : (details) {
+              _tertiaryTap.begin();
+              _tertiaryTap.run(() => w.onTertiaryTapDown?.call(details));
+            },
+      onTertiaryTapUp: !hasTertiaryTap
+          ? null
+          : (details) {
+              _tertiaryTap.complete();
+              _tertiaryTap.run(() => w.onTertiaryTapUp?.call(details));
+            },
+      onTertiaryTapCancel: !hasTertiaryTap
+          ? null
+          : () => _tertiaryTap.cancel(w.onTertiaryTapCancel),
+      // Double tap: second down -> double tap | cancel
+      onDoubleTapDown: !hasDoubleTap
+          ? null
+          : (details) {
+              _doubleTap.begin();
+              _doubleTap.run(() => w.onDoubleTapDown?.call(details));
+            },
+      onDoubleTap: !hasDoubleTap
+          ? null
+          : () {
+              _doubleTap.complete();
+              _doubleTap.run(w.onDoubleTap);
+            },
+      onDoubleTapCancel:
+          !hasDoubleTap ? null : () => _doubleTap.cancel(w.onDoubleTapCancel),
+      // Long press: start -> press -> moves -> end -> up. Cancel is only
+      // reported before the start, so there is nothing to pair it with.
+      onLongPressStart: !hasLongPress
+          ? null
+          : (details) {
+              _longPress.begin();
+              _longPress.run(() => w.onLongPressStart?.call(details));
+            },
+      onLongPress:
+          w.onLongPress == null ? null : () => _longPress.run(w.onLongPress),
+      onLongPressMoveUpdate:
+          _wrapContinuous(w.onLongPressMoveUpdate, gate: _longPress),
+      onLongPressEnd: !hasLongPress
+          ? null
+          : (details) {
+              _longPress.complete();
+              _longPress.run(() => w.onLongPressEnd?.call(details));
+            },
+      onLongPressUp: w.onLongPressUp == null
+          ? null
+          : () => _longPress.run(w.onLongPressUp),
+      onLongPressCancel: w.onLongPressCancel,
+      // Secondary long press: same order as the primary one
+      onSecondaryLongPressStart: !hasSecondaryLongPress
+          ? null
+          : (details) {
+              _secondaryLongPress.begin();
+              _secondaryLongPress
+                  .run(() => w.onSecondaryLongPressStart?.call(details));
+            },
+      onSecondaryLongPress: w.onSecondaryLongPress == null
+          ? null
+          : () => _secondaryLongPress.run(w.onSecondaryLongPress),
+      onSecondaryLongPressMoveUpdate: _wrapContinuous(
+        w.onSecondaryLongPressMoveUpdate,
+        gate: _secondaryLongPress,
+      ),
+      onSecondaryLongPressEnd: !hasSecondaryLongPress
+          ? null
+          : (details) {
+              _secondaryLongPress.complete();
+              _secondaryLongPress
+                  .run(() => w.onSecondaryLongPressEnd?.call(details));
+            },
+      onSecondaryLongPressUp: w.onSecondaryLongPressUp == null
+          ? null
+          : () => _secondaryLongPress.run(w.onSecondaryLongPressUp),
+      onSecondaryLongPressCancel: w.onSecondaryLongPressCancel,
       // Vertical drag (no throttle start/end, throttle update)
-      onVerticalDragDown: _noThrottle(widget.onVerticalDragDown),
-      onVerticalDragStart: _noThrottle(widget.onVerticalDragStart),
-      onVerticalDragUpdate: _wrapContinuous(widget.onVerticalDragUpdate),
-      onVerticalDragEnd: _noThrottle(widget.onVerticalDragEnd),
-      onVerticalDragCancel: _noThrottle(widget.onVerticalDragCancel),
+      onVerticalDragDown: w.onVerticalDragDown,
+      onVerticalDragStart: w.onVerticalDragStart,
+      onVerticalDragUpdate:
+          _wrapMovement(_verticalDrag, w.onVerticalDragUpdate),
+      onVerticalDragEnd:
+          _wrapEnd(_verticalDrag, w.onVerticalDragUpdate, w.onVerticalDragEnd),
+      onVerticalDragCancel: _wrapDragCancel(
+          _verticalDrag, w.onVerticalDragUpdate, w.onVerticalDragCancel),
       // Horizontal drag (no throttle start/end, throttle update)
-      onHorizontalDragDown: _noThrottle(widget.onHorizontalDragDown),
-      onHorizontalDragStart: _noThrottle(widget.onHorizontalDragStart),
-      onHorizontalDragUpdate: _wrapContinuous(widget.onHorizontalDragUpdate),
-      onHorizontalDragEnd: _noThrottle(widget.onHorizontalDragEnd),
-      onHorizontalDragCancel: _noThrottle(widget.onHorizontalDragCancel),
+      onHorizontalDragDown: w.onHorizontalDragDown,
+      onHorizontalDragStart: w.onHorizontalDragStart,
+      onHorizontalDragUpdate:
+          _wrapMovement(_horizontalDrag, w.onHorizontalDragUpdate),
+      onHorizontalDragEnd: _wrapEnd(
+          _horizontalDrag, w.onHorizontalDragUpdate, w.onHorizontalDragEnd),
+      onHorizontalDragCancel: _wrapDragCancel(
+          _horizontalDrag, w.onHorizontalDragUpdate, w.onHorizontalDragCancel),
       // Pan (no throttle start/end, throttle update)
-      onPanDown: _noThrottle(widget.onPanDown),
-      onPanStart: _noThrottle(widget.onPanStart),
-      onPanUpdate: _wrapContinuous(widget.onPanUpdate),
-      onPanEnd: _noThrottle(widget.onPanEnd),
-      onPanCancel: _noThrottle(widget.onPanCancel),
+      onPanDown: w.onPanDown,
+      onPanStart: w.onPanStart,
+      onPanUpdate: _wrapMovement(_pan, w.onPanUpdate),
+      onPanEnd: _wrapEnd(_pan, w.onPanUpdate, w.onPanEnd),
+      onPanCancel: _wrapDragCancel(_pan, w.onPanUpdate, w.onPanCancel),
       // Scale (no throttle start/end, throttle update)
-      onScaleStart: _noThrottle(widget.onScaleStart),
-      onScaleUpdate: _wrapContinuous(widget.onScaleUpdate),
-      onScaleEnd: _noThrottle(widget.onScaleEnd),
-      // Force press (throttle all)
-      onForcePressStart: _wrapDiscrete(widget.onForcePressStart),
-      onForcePressPeak: _wrapDiscrete(widget.onForcePressPeak),
-      onForcePressUpdate: _wrapContinuous(widget.onForcePressUpdate),
-      onForcePressEnd: _wrapDiscrete(widget.onForcePressEnd),
-      child: widget.child,
+      onScaleStart: w.onScaleStart,
+      onScaleUpdate: _wrapMovement(_scale, w.onScaleUpdate),
+      onScaleEnd: _wrapEnd(_scale, w.onScaleUpdate, w.onScaleEnd),
+      // Force press: start -> peak/updates -> end
+      onForcePressStart: !hasForcePress
+          ? null
+          : (details) {
+              _forcePress.begin();
+              _forcePress.run(() => w.onForcePressStart?.call(details));
+            },
+      onForcePressPeak: w.onForcePressPeak == null
+          ? null
+          : (details) =>
+              _forcePress.run(() => w.onForcePressPeak!.call(details)),
+      onForcePressUpdate:
+          _wrapContinuous(w.onForcePressUpdate, gate: _forcePress),
+      onForcePressEnd: !hasForcePress
+          ? null
+          : (details) {
+              _forcePress.complete();
+              _forcePress.run(() => w.onForcePressEnd?.call(details));
+            },
+      child: w.child,
     );
   }
 }

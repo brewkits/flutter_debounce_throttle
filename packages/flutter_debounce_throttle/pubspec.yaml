@@ -1,6 +1,6 @@
 name: flutter_debounce_throttle
 description: Lifecycle-safe debounce, throttle, Token Bucket rate limiting, and async concurrency control for Flutter with explicit Executed/Dropped results and zero deps.
-version: 2.4.6
+version: 2.4.7
 homepage: https://github.com/brewkits/flutter_debounce_throttle
 repository: https://github.com/brewkits/flutter_debounce_throttle
 issue_tracker: https://github.com/brewkits/flutter_debounce_throttle/issues
@@ -14,18 +14,19 @@ topics:
 
 environment:
   sdk: ^3.0.0
-  flutter: ">=3.0.0"
+  flutter: ">=3.29.0"
 
 dependencies:
   flutter:
     sdk: flutter
-  dart_debounce_throttle: ^2.4.6
+  dart_debounce_throttle: ^2.4.7
   meta: ^1.16.0
 
 dev_dependencies:
   flutter_test:
     sdk: flutter
   flutter_lints: ^6.0.0
+  fake_async: ^1.3.0
   leak_tracker_flutter_testing: ^3.0.10
 
 platforms:

@@ -9,8 +9,6 @@
 [![pub.dev](https://img.shields.io/pub/v/flutter_debounce_throttle?style=flat-square&color=02569B&label=pub.dev)](https://pub.dev/packages/flutter_debounce_throttle)
 [![pub points](https://img.shields.io/pub/points/flutter_debounce_throttle?style=flat-square&color=0D9488&label=pub%20points)](https://pub.dev/packages/flutter_debounce_throttle/score)
 [![CI](https://img.shields.io/github/actions/workflow/status/brewkits/flutter_debounce_throttle/ci.yml?branch=main&style=flat-square&label=CI)](https://github.com/brewkits/flutter_debounce_throttle/actions/workflows/ci.yml)
-[![Tests](https://img.shields.io/badge/Tests-570%2B_Passed-059669?style=flat-square)](https://github.com/brewkits/flutter_debounce_throttle/actions/workflows/ci.yml)
-[![Coverage](https://img.shields.io/badge/Coverage-98%25-059669?style=flat-square)](https://github.com/brewkits/flutter_debounce_throttle)
 [![License](https://img.shields.io/badge/License-MIT-2563EB?style=flat-square)](https://opensource.org/licenses/MIT)
 
 [Packages](#packages) &nbsp;·&nbsp; [The Honest API](#the-honest-api--zero-silent-failures) &nbsp;·&nbsp; [Quick Start](#quick-start) &nbsp;·&nbsp; [Comparison](#why-this-library) &nbsp;·&nbsp; [Documentation](#documentation)
@@ -29,9 +27,10 @@
 
 ## The Honest API — Zero Silent Failures
 
-Most debounce and throttle utilities return `void`, silently swallowing dropped actions while callers assume the work succeeded. `ThrottlerResult` and `DebounceResult` make execution vs. drop outcomes explicit at compile time:
+Most debounce and throttle utilities return `void`, silently swallowing dropped actions while callers assume the work succeeded. `ThrottlerResult` and `DebounceResult` tell the caller what happened, and `when` asks for both branches:
 
 ```dart
+final throttler = ConcurrentAsyncThrottler();
 final result = await throttler.call(() async => await processPayment(order));
 
 result.when(
@@ -58,25 +57,42 @@ result.when(
 ### 1. Anti-spam button (1 line)
 
 ```dart
-ThrottledInkWell(onTap: () => processPayment(), child: const Text('Pay $99'))
+ThrottledInkWell(onTap: () => openDetails(), child: const Text('Details'))
 ```
+
+`ThrottledInkWell` blocks for a fixed time (500ms by default) and does not wait for async work. For payments and other requests, lock until the request finishes:
+
+```dart
+AsyncThrottledCallbackBuilder(
+  onPressed: () => processPayment(),
+  onError: (error, stackTrace) => showError(error),
+  builder: (context, pay, isLoading) => ElevatedButton(
+    onPressed: isLoading ? null : pay,
+    child: isLoading ? const CircularProgressIndicator() : const Text('Pay'),
+  ),
+)
+```
+
+Client-side locking is not enough on its own for payments: also send an idempotency key so the server can reject duplicates.
 
 ### 2. Debounced search
 
 ```dart
 final debouncer = Debouncer(duration: 300.ms);
-TextField(onChanged: (query) => debouncer(() => search(query)))
+TextField(onChanged: (query) => debouncer(() => search(query)));
 ```
 
 ### 3. Controller / ViewModel mixin (Provider, Bloc, GetX, ChangeNotifier)
 
 ```dart
 class SearchController with ChangeNotifier, EventLimiterMixin {
-  void onSearch(String text) {
-    debounce('search', () async {
-      _results = await api.search(text);
-      notifyListeners();
-    });
+  List<User> results = [];
+
+  Future<void> onSearch(String text) async {
+    final users = await debounceAsync('search', () => api.search(text));
+    if (users == null) return; // a newer search took over, or disposed
+    results = users;
+    notifyListeners();
   }
 
   @override
@@ -94,14 +110,39 @@ class SearchController with ChangeNotifier, EventLimiterMixin {
 final limiter = RateLimiter(maxTokens: 10, refillRate: 2);
 if (limiter.tryAcquire()) await callUpstreamApi();
 
-// Coalesce high-frequency writes into bounded batches
+// Coalesce high-frequency writes into batches
+final entries = <LogEntry>[];
 final batcher = BatchThrottler(
   duration: 1.seconds,
-  maxBatchSize: 100,
-  onBatchExecute: (entries) => db.insertBatch(entries),
+  maxWait: 5.seconds, // also flush while events keep coming
+  onBatchExecute: (actions) {
+    for (final action in actions) {
+      action(); // fills `entries`
+    }
+    db.insertBatch(List.of(entries));
+    entries.clear();
+  },
 );
-batcher(() => logEntry);
+batcher(() => entries.add(logEntry));
 ```
+
+---
+
+## Which One Do I Need?
+
+| Situation | Use |
+| :--- | :--- |
+| Search box that calls an API | `DebouncedQueryBuilder` |
+| Button that starts a request (submit, pay) | `AsyncThrottledCallbackBuilder` |
+| Button that only opens a page | `ThrottledInkWell` |
+| Auto-save: skip the states in between, the last one wins | `ConcurrentAsyncThrottler` with `keepLatest` |
+| Send messages one by one, in order | `ConcurrentAsyncThrottler` with `enqueue` |
+| Only the newest request counts (tabs, filters) | `ConcurrentAsyncThrottler` with `replace` |
+| Scroll or pointer events | `HighFrequencyThrottler` |
+| Many small writes, one batch | `BatchThrottler` |
+| At most N calls per second, bursts allowed | `RateLimiter` |
+
+Widgets, hooks and the Riverpod controller clean up on their own. Limiters that you create yourself need `dispose()`; the mixin needs `cancelAll()`.
 
 ---
 
@@ -110,23 +151,23 @@ batcher(() => logEntry);
 | Capability | `flutter_debounce_throttle` | `easy_debounce` | Manual `Timer` |
 | :--- | :---: | :---: | :---: |
 | **Explicit `Executed` / `Dropped` results** | ✅ | ❌ (`void`) | ❌ |
-| **Lifecycle-safe auto-dispose** | ✅ | ❌ (global map) | ❌ (manual) |
-| **Async / `Future` lock & cancellation** | ✅ | ❌ | ❌ |
+| **Cleans up with the widget** | ✅ (widgets, hooks, Riverpod) | ❌ (global map) | ❌ (manual) |
+| **Async lock, outdated results ignored** | ✅ | ❌ | ❌ |
 | **Concurrency modes (`drop`, `replace`, `enqueue`, `keepLatest`)** | ✅ | ❌ | ❌ |
 | **Ready-to-use Flutter widgets, Hooks & Riverpod** | ✅ | ❌ | ❌ |
 | **Token Bucket & Distributed (Redis) rate limiting** | ✅ | ❌ | ❌ |
-| **Runtime dependencies** | **0** (`meta` only) | 0 | 0 |
+| **Runtime dependencies** | `meta` only | 0 | 0 |
 
 ---
 
-## Engineering & Quality Guarantees
+## Quality
 
-| Metric | Verification |
+| Check | How |
 | :--- | :--- |
-| **570+ automated tests** | Unit, widget, concurrency-race, security, and high-frequency stress suites |
-| **98% branch coverage** | Edge cases, cancellation paths, and error resets verified in CI |
-| **Memory-leak verified** | Tested with `leak_tracker_flutter_testing` to ensure zero retained timers or closures |
-| **DoS & memory bounds** | Bounded queues and automatic idle limiter cleanup for server workloads |
+| **Every change** | Formatting, static analysis, all tests and at least 95% line coverage per package, in [CI](https://github.com/brewkits/flutter_debounce_throttle/actions/workflows/ci.yml) |
+| **Supported versions** | CI also runs against the oldest supported Flutter and against Riverpod 2.6 and 3 |
+| **Clean-up** | Widget tests fail on leftover timers, stream subscriptions and leaked objects |
+| **Documentation** | The Dart samples in the guides are compiled in CI |
 
 ---
 

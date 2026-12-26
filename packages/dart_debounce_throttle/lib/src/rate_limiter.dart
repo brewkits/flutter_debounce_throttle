@@ -137,7 +137,11 @@ class RateLimiter with EventLimiterLogging {
   /// Try to acquire [tokens] tokens. Returns true if successful.
   ///
   /// If [enabled] is false, always returns true without consuming tokens.
+  ///
+  /// Throws a [RangeError] if [tokens] is negative, which would otherwise add
+  /// tokens to the bucket.
   bool tryAcquire([int tokens = 1]) {
+    RangeError.checkNotNegative(tokens, 'tokens');
     if (!enabled) {
       debugLog('Rate limiting disabled, allowing acquire');
       onMetrics?.call(availableTokens, true);

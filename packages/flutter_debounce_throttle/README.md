@@ -9,8 +9,6 @@
 [![pub.dev](https://img.shields.io/pub/v/flutter_debounce_throttle?style=flat-square&color=02569B&label=pub.dev)](https://pub.dev/packages/flutter_debounce_throttle)
 [![pub points](https://img.shields.io/pub/points/flutter_debounce_throttle?style=flat-square&color=0D9488&label=pub%20points)](https://pub.dev/packages/flutter_debounce_throttle/score)
 [![CI](https://img.shields.io/github/actions/workflow/status/brewkits/flutter_debounce_throttle/ci.yml?branch=main&style=flat-square&label=CI)](https://github.com/brewkits/flutter_debounce_throttle/actions/workflows/ci.yml)
-[![Tests](https://img.shields.io/badge/Tests-570%2B_Passed-059669?style=flat-square)](https://github.com/brewkits/flutter_debounce_throttle)
-[![Coverage](https://img.shields.io/badge/Coverage-98%25-059669?style=flat-square)](https://github.com/brewkits/flutter_debounce_throttle)
 [![License](https://img.shields.io/badge/License-MIT-2563EB?style=flat-square)](https://opensource.org/licenses/MIT)
 
 </div>
@@ -29,7 +27,7 @@
 
 ```yaml
 dependencies:
-  flutter_debounce_throttle: ^2.4.6
+  flutter_debounce_throttle: ^2.4.7
 ```
 
 Companion packages in the same monorepo:
@@ -41,9 +39,10 @@ Companion packages in the same monorepo:
 
 ## The Honest API — No Silent Failures
 
-Most utilities return `void`, hiding whether an operation actually ran or was throttled away. `ThrottlerResult` and `DebounceResult` enforce explicit outcome handling at compile time:
+Most utilities return `void`, hiding whether an operation actually ran or was throttled away. `ThrottlerResult` and `DebounceResult` tell the caller, and `when` asks for both branches:
 
 ```dart
+final throttler = ConcurrentAsyncThrottler();
 final result = await throttler.call(() async => await submitOrder(orderId));
 
 result.when(
@@ -58,21 +57,36 @@ result.when(
 
 **Anti-spam button (1 line):**
 ```dart
-ThrottledInkWell(onTap: () => processPayment(), child: const Text('Pay $99'))
+ThrottledInkWell(onTap: () => openDetails(), child: const Text('Details'))
 ```
+
+`ThrottledInkWell` blocks for a fixed time (500ms by default) and does not wait for async work. For payments and other requests, lock until the request finishes:
+
+```dart
+AsyncThrottledCallbackBuilder(
+  onPressed: () => processPayment(),
+  onError: (error, stackTrace) => showError(error),
+  builder: (context, pay, isLoading) => ElevatedButton(
+    onPressed: isLoading ? null : pay,
+    child: isLoading ? const CircularProgressIndicator() : const Text('Pay'),
+  ),
+)
+```
+
+Client-side locking is not enough on its own for payments: also send an idempotency key so the server can reject duplicates.
 
 **Debounced search:**
 ```dart
 final debouncer = Debouncer(duration: 300.ms);
-TextField(onChanged: (s) => debouncer(() => search(s)))
+TextField(onChanged: (s) => debouncer(() => search(s)));
 ```
 
-**Async button with automatic loading lock:**
+**Lock several async actions together:**
 ```dart
 AsyncThrottledBuilder(
-  builder: (context, throttle, isLoading) => ElevatedButton(
-    onPressed: throttle(() async => await submitForm()),
-    child: Text(isLoading ? 'Submitting...' : 'Submit'),
+  builder: (context, throttle) => ElevatedButton(
+    onPressed: throttle(() => submitForm()),
+    child: const Text('Submit'),
   ),
 )
 ```
@@ -80,11 +94,13 @@ AsyncThrottledBuilder(
 **Controller / ViewModel mixin (Provider, Riverpod, GetX, Bloc):**
 ```dart
 class SearchController with ChangeNotifier, EventLimiterMixin {
-  void onSearch(String text) {
-    debounce('search', () async {
-      _results = await api.search(text);
-      notifyListeners();
-    });
+  List<User> results = [];
+
+  Future<void> onSearch(String text) async {
+    final users = await debounceAsync('search', () => api.search(text));
+    if (users == null) return; // a newer search took over, or disposed
+    results = users;
+    notifyListeners();
   }
 
   @override
@@ -101,23 +117,24 @@ class SearchController with ChangeNotifier, EventLimiterMixin {
 
 | Widget | Purpose |
 | :--- | :--- |
+| `AsyncThrottledCallbackBuilder` | Button that stays locked until its request ends, with loading and error handling |
 | `ThrottledInkWell` | Material ripple button with built-in tap throttling |
-| `ThrottledGestureDetector` | Drop-in `GestureDetector` replacement preventing double-taps |
-| `AsyncThrottledBuilder` | Locks interactions and exposes `isLoading` while a `Future` is in flight |
+| `ThrottledGestureDetector` | `GestureDetector` with throttled taps and drag updates; skipped movement is added to the next update |
+| `AsyncThrottledBuilder` | Ignores further calls while a `Future` is running (no loading flag) |
 | `ConcurrentAsyncThrottledBuilder` | Full 4-mode async concurrency control (`drop`, `replace`, `enqueue`, `keepLatest`) |
-| `DebouncedQueryBuilder` | Search input builder with debouncing, cancellation, and loading state |
-| `StreamDebounceListener` | Lifecycle-aware stream listener with built-in debounce/throttle |
+| `DebouncedQueryBuilder` | Search input builder with debouncing and loading state; outdated results are ignored |
+| `StreamDebounceListener`, `StreamThrottleListener` | Listen to a stream while the widget is shown |
 
 ---
 
 ## Quality Assurance
 
-| Guarantee | Verification |
+| Check | How |
 | :--- | :--- |
-| **570+ tests** | Unit, widget, integration, security, performance & concurrency stress suites |
-| **98% coverage** | All edge cases and disposal paths verified in CI |
-| **Memory-safe** | Zero leaks verified via `leak_tracker_flutter_testing` |
-| **Architecture-neutral** | `EventLimiterMixin` composes cleanly with any state management solution |
+| **Every change** | Formatting, static analysis, all tests and at least 95% line coverage per package, in [CI](https://github.com/brewkits/flutter_debounce_throttle/actions/workflows/ci.yml) |
+| **Supported versions** | CI also runs against the oldest supported Flutter and against Riverpod 2.6 and 3 |
+| **Clean-up** | Widget tests fail on leftover timers, stream subscriptions and leaked objects |
+| **Documentation** | The Dart samples in the guides are compiled in CI |
 
 ---
 

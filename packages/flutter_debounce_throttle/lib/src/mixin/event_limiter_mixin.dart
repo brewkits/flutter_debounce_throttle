@@ -51,13 +51,22 @@ const _kAutoCleanupInterval = Duration(minutes: 1);
 ///
 /// // Option 2: Manual cleanup in controller lifecycle
 /// class InfiniteScrollController extends GetxController with EventLimiterMixin {
+///   late final Timer _cleanup;
+///
 ///   @override
 ///   void onInit() {
 ///     super.onInit();
-///     // Periodic cleanup every 5 minutes
-///     Timer.periodic(Duration(minutes: 5), (_) {
-///       cleanupInactive();  // Remove inactive limiters
-///     });
+///     _cleanup = Timer.periodic(
+///       Duration(minutes: 5),
+///       (_) => cleanupInactive(),
+///     );
+///   }
+///
+///   @override
+///   void onClose() {
+///     _cleanup.cancel();
+///     cancelAll();
+///     super.onClose();
 ///   }
 /// }
 ///
@@ -73,15 +82,15 @@ const _kAutoCleanupInterval = Duration(minutes: 1);
 ///   List<User> _results = [];
 ///   bool _isLoading = false;
 ///
-///   void onSearch(String text) {
-///     debounce('search', () async {
-///       _isLoading = true;
-///       notifyListeners();
+///   Future<void> onSearch(String text) async {
+///     _isLoading = true;
+///     notifyListeners();
 ///
-///       _results = await api.search(text);
-///       _isLoading = false;
-///       notifyListeners();
-///     });
+///     final users = await debounceAsync('search', () => api.search(text));
+///     if (users == null) return; // a newer search took over, or disposed
+///     _results = users;
+///     _isLoading = false;
+///     notifyListeners();
 ///   }
 ///
 ///   @override
@@ -98,12 +107,12 @@ const _kAutoCleanupInterval = Duration(minutes: 1);
 ///   final results = <User>[].obs;
 ///   final isLoading = false.obs;
 ///
-///   void onSearch(String text) {
-///     debounce('search', () async {
-///       isLoading.value = true;
-///       results.value = await api.search(text);
-///       isLoading.value = false;
-///     });
+///   Future<void> onSearch(String text) async {
+///     isLoading.value = true;
+///     final users = await debounceAsync('search', () => api.search(text));
+///     if (users == null) return; // a newer search took over, or closed
+///     results.value = users;
+///     isLoading.value = false;
 ///   }
 ///
 ///   @override
@@ -121,12 +130,14 @@ const _kAutoCleanupInterval = Duration(minutes: 1);
 ///     on<SearchQueryChanged>(_onQueryChanged);
 ///   }
 ///
-///   void _onQueryChanged(SearchQueryChanged event, Emitter emit) {
-///     debounce('search', () async {
-///       emit(SearchLoading());
-///       final results = await api.search(event.query);
-///       emit(SearchLoaded(results));
-///     });
+///   // Awaited, because emit() must not be used after the handler returns.
+///   Future<void> _onQueryChanged(SearchQueryChanged event, Emitter emit) async {
+///     emit(SearchLoading());
+///     final results = await debounceAsync(
+///       'search',
+///       () => api.search(event.query),
+///     );
+///     if (results != null) emit(SearchLoaded(results));
 ///   }
 ///
 ///   @override
@@ -177,7 +188,8 @@ mixin EventLimiterMixin {
   /// Debounce a callback by ID.
   ///
   /// Delays execution until no calls for [duration].
-  /// Cancels previous pending call for this ID.
+  /// Cancels previous pending call for this ID. A [duration] passed for an
+  /// existing ID applies from this call on; omit it to keep the current one.
   void debounce(
     String id,
     void Function() action, {
@@ -190,6 +202,8 @@ mixin EventLimiterMixin {
             duration ?? DebounceThrottleConfig.config.defaultDebounceDuration,
       );
       _checkLimiterCount();
+    } else if (duration != null) {
+      _debouncers[id]!.duration = duration;
     }
     _debouncersLastUsed[id] = DateTime.now();
     _debouncers[id]!.call(action);
@@ -210,6 +224,8 @@ mixin EventLimiterMixin {
             duration ?? DebounceThrottleConfig.config.defaultThrottleDuration,
       );
       _checkLimiterCount();
+    } else if (duration != null) {
+      _throttlers[id]!.duration = duration;
     }
     _throttlersLastUsed[id] = DateTime.now();
     _throttlers[id]!.call(action);
@@ -230,9 +246,10 @@ mixin EventLimiterMixin {
             duration ?? DebounceThrottleConfig.config.defaultDebounceDuration,
       );
       _checkLimiterCount();
+    } else if (duration != null) {
+      _asyncDebouncers[id]!.duration = duration;
     }
     _asyncDebouncersLastUsed[id] = DateTime.now();
-    // ignore: deprecated_member_use_from_same_package
     return _asyncDebouncers[id]!.call(action);
   }
 
@@ -251,6 +268,8 @@ mixin EventLimiterMixin {
             maxDuration ?? DebounceThrottleConfig.config.defaultAsyncTimeout,
       );
       _checkLimiterCount();
+    } else if (maxDuration != null) {
+      _asyncThrottlers[id]!.maxDuration = maxDuration;
     }
     _asyncThrottlersLastUsed[id] = DateTime.now();
     return _asyncThrottlers[id]!.call(action);
@@ -295,13 +314,12 @@ mixin EventLimiterMixin {
   }
 
   /// Alias for [cancel]. Prefer using `cancel()`.
-  @Deprecated('Use cancel() instead. Will be removed in v2.0.0')
+  @Deprecated('Use cancel() instead. Will be removed in 3.0.0')
   void cancelLimiter(String id) => cancel(id);
 
   /// Cancel all limiters. Call in dispose/onClose.
   void cancelAll() {
-    _autoCleanupTimer?.cancel();
-    _autoCleanupTimer = null;
+    _stopAutoCleanupTimer();
     for (final debouncer in _debouncers.values) {
       debouncer.dispose();
     }
@@ -325,7 +343,7 @@ mixin EventLimiterMixin {
   }
 
   /// Alias for [cancelAll]. Prefer using `cancelAll()`.
-  @Deprecated('Use cancelAll() instead. Will be removed in v2.0.0')
+  @Deprecated('Use cancelAll() instead. Will be removed in 3.0.0')
   void cancelAllLimiters() => cancelAll();
 
   /// Check if a limiter is active.
@@ -380,7 +398,12 @@ mixin EventLimiterMixin {
       );
     }
 
-    _startAutoCleanupTimerIfNeeded();
+    // Only when there is something to clean up: the timer keeps this object
+    // reachable, so it must not run for ordinary controllers with a few IDs.
+    if (totalCount >
+        DebounceThrottleConfig.config.limiterAutoCleanupThreshold) {
+      _startAutoCleanupTimerIfNeeded();
+    }
   }
 
   /// Start the background cleanup timer if TTL is configured and not already running.
@@ -399,11 +422,11 @@ mixin EventLimiterMixin {
   /// Runs on a background timer (see [_startAutoCleanupTimerIfNeeded]).
   void _runAutoCleanup() {
     final ttl = DebounceThrottleConfig.config.limiterAutoCleanupTTL;
-    if (ttl == null) return;
-
-    final totalCount = _getTotalLimiterCount();
     final threshold = DebounceThrottleConfig.config.limiterAutoCleanupThreshold;
-    if (totalCount <= threshold) return;
+    if (ttl == null || _getTotalLimiterCount() <= threshold) {
+      _stopAutoCleanupTimer();
+      return;
+    }
 
     final now = DateTime.now();
     _cleanupMapByTTL(
@@ -414,6 +437,13 @@ mixin EventLimiterMixin {
         (d) => d.dispose());
     _cleanupMapByTTL(_asyncThrottlers, _asyncThrottlersLastUsed, now, ttl,
         (t) => t.dispose());
+
+    if (_getTotalLimiterCount() <= threshold) _stopAutoCleanupTimer();
+  }
+
+  void _stopAutoCleanupTimer() {
+    _autoCleanupTimer?.cancel();
+    _autoCleanupTimer = null;
   }
 
   void _cleanupMapByTTL<T>(
@@ -464,14 +494,14 @@ mixin EventLimiterMixin {
   /// ```
   int cleanupInactive() {
     int removed = 0;
-    removed += _cleanupInactiveMap(
-        _debouncers, (d) => !d.isPending, (d) => d.dispose());
-    removed += _cleanupInactiveMap(
-        _throttlers, (t) => !t.isPending, (t) => t.dispose());
-    removed += _cleanupInactiveMap(
-        _asyncDebouncers, (d) => !d.isPending, (d) => d.dispose());
-    removed += _cleanupInactiveMap(
-        _asyncThrottlers, (t) => !t.isLocked, (t) => t.dispose());
+    removed += _cleanupInactiveMap(_debouncers, _debouncersLastUsed,
+        (d) => !d.isPending, (d) => d.dispose());
+    removed += _cleanupInactiveMap(_throttlers, _throttlersLastUsed,
+        (t) => !t.isPending, (t) => t.dispose());
+    removed += _cleanupInactiveMap(_asyncDebouncers, _asyncDebouncersLastUsed,
+        (d) => !d.isPending && !d.isExecuting, (d) => d.dispose());
+    removed += _cleanupInactiveMap(_asyncThrottlers, _asyncThrottlersLastUsed,
+        (t) => !t.isLocked, (t) => t.dispose());
     return removed;
   }
 
@@ -504,6 +534,7 @@ mixin EventLimiterMixin {
 
   int _cleanupInactiveMap<T>(
     Map<String, T> map,
+    Map<String, DateTime> timestampMap,
     bool Function(T) isInactive,
     void Function(T) disposer,
   ) {
@@ -519,10 +550,7 @@ mixin EventLimiterMixin {
       final limiter = map[id];
       if (limiter != null) disposer(limiter);
       map.remove(id);
-      _debouncersLastUsed.remove(id);
-      _throttlersLastUsed.remove(id);
-      _asyncDebouncersLastUsed.remove(id);
-      _asyncThrottlersLastUsed.remove(id);
+      timestampMap.remove(id);
     }
 
     return idsToRemove.length;

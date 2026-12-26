@@ -11,7 +11,21 @@
 // Then import it:
 // import 'package:redis/redis.dart';
 
+import '../logger.dart';
 import '../rate_limiter_store.dart';
+
+void _reportStoreError(
+  void Function(Object error, StackTrace stackTrace)? onError,
+  String store,
+  String operation,
+  Object error,
+  StackTrace stackTrace,
+) {
+  if (EventLimiterLogger.isEnabled) {
+    EventLimiterLogger.error('$store $operation failed: $error', name: store);
+  }
+  onError?.call(error, stackTrace);
+}
 
 /// Redis-backed async store for distributed rate limiting.
 ///
@@ -62,9 +76,11 @@ import '../rate_limiter_store.dart';
 ///
 /// Handler rateLimitMiddleware(Handler handler) {
 ///   return (context) async {
-///     final ip = context.request.headers['x-forwarded-for'] ?? 'unknown';
+///     // Use something the client cannot make up. X-Forwarded-For can be
+///     // forged unless your own proxy sets it.
+///     final userId = context.read<User>().id;
 ///     final limiter = DistributedRateLimiter(
-///       key: 'ip:$ip',
+///       key: 'user:$userId',
 ///       store: redisStore,
 ///       maxTokens: 100,
 ///       refillRate: 10,
@@ -75,7 +91,7 @@ import '../rate_limiter_store.dart';
 ///       return Response(
 ///         statusCode: HttpStatus.tooManyRequests,
 ///         headers: {
-///           'Retry-After': limiter.timeUntilNextToken.inSeconds.toString(),
+///           'Retry-After': '${(await limiter.timeUntilNextToken).inSeconds + 1}',
 ///         },
 ///         body: 'Rate limit exceeded',
 ///       );
@@ -110,6 +126,13 @@ class RedisRateLimiterStore implements AsyncRateLimiterStore {
   /// of inactivity. Useful for cleaning up inactive users.
   final Duration? ttl;
 
+  /// Called when a storage command fails.
+  ///
+  /// By default the limiter **fails open**: while the storage is unreachable
+  /// every request is allowed. Use this to raise an alert, or throw from it to
+  /// fail closed: the error then reaches the caller of `tryAcquire()`.
+  final void Function(Object error, StackTrace stackTrace)? onError;
+
   /// Creates a Redis store.
   ///
   /// - [redis]: Command object from package:redis
@@ -119,6 +142,7 @@ class RedisRateLimiterStore implements AsyncRateLimiterStore {
     required this.redis,
     this.keyPrefix = 'ratelimit:',
     this.ttl,
+    this.onError,
   });
 
   String _makeKey(String key) => '$keyPrefix$key';
@@ -146,9 +170,8 @@ class RedisRateLimiterStore implements AsyncRateLimiterStore {
         tokens: double.tryParse(parts[0]) ?? 0,
         lastRefillMicroseconds: int.tryParse(parts[1]) ?? 0,
       );
-    } catch (e) {
-      // On error, return initial state (fail-safe: allow access)
-      // In production, you might want to log this error
+    } catch (e, stackTrace) {
+      _reportStoreError(onError, 'Redis', 'read', e, stackTrace);
       return const RateLimiterState(tokens: 0, lastRefillMicroseconds: 0);
     }
   }
@@ -166,9 +189,8 @@ class RedisRateLimiterStore implements AsyncRateLimiterStore {
         // SET without TTL
         await redis.set(fullKey, value);
       }
-    } catch (e) {
-      // On error, silently fail (don't block the request)
-      // In production, you might want to log this error
+    } catch (e, stackTrace) {
+      _reportStoreError(onError, 'Redis', 'write', e, stackTrace);
     }
   }
 
@@ -177,8 +199,8 @@ class RedisRateLimiterStore implements AsyncRateLimiterStore {
     try {
       final fullKey = _makeKey(key);
       await redis.send_object(['DEL', fullKey]);
-    } catch (e) {
-      // Silently fail
+    } catch (e, stackTrace) {
+      _reportStoreError(onError, 'Redis', 'delete', e, stackTrace);
     }
   }
 
@@ -193,8 +215,8 @@ class RedisRateLimiterStore implements AsyncRateLimiterStore {
       if (keys.isNotEmpty) {
         await redis.send_object(['DEL', ...keys]);
       }
-    } catch (e) {
-      // Silently fail
+    } catch (e, stackTrace) {
+      _reportStoreError(onError, 'Redis', 'delete', e, stackTrace);
     }
   }
 
@@ -264,10 +286,18 @@ class MemcachedRateLimiterStore implements AsyncRateLimiterStore {
   /// TTL for keys (Memcached will auto-delete after this duration)
   final Duration ttl;
 
+  /// Called when a storage command fails.
+  ///
+  /// By default the limiter **fails open**: while the storage is unreachable
+  /// every request is allowed. Use this to raise an alert, or throw from it to
+  /// fail closed: the error then reaches the caller of `tryAcquire()`.
+  final void Function(Object error, StackTrace stackTrace)? onError;
+
   MemcachedRateLimiterStore({
     required this.client,
     this.keyPrefix = 'ratelimit:',
     this.ttl = const Duration(hours: 1),
+    this.onError,
   });
 
   String _makeKey(String key) => '$keyPrefix$key';
@@ -291,7 +321,8 @@ class MemcachedRateLimiterStore implements AsyncRateLimiterStore {
         tokens: double.tryParse(parts[0]) ?? 0,
         lastRefillMicroseconds: int.tryParse(parts[1]) ?? 0,
       );
-    } catch (e) {
+    } catch (e, stackTrace) {
+      _reportStoreError(onError, 'Memcached', 'read', e, stackTrace);
       return const RateLimiterState(tokens: 0, lastRefillMicroseconds: 0);
     }
   }
@@ -302,8 +333,8 @@ class MemcachedRateLimiterStore implements AsyncRateLimiterStore {
       final fullKey = _makeKey(key);
       final value = '${state.tokens},${state.lastRefillMicroseconds}';
       await client.set(fullKey, value, expiration: ttl.inSeconds);
-    } catch (e) {
-      // Silently fail
+    } catch (e, stackTrace) {
+      _reportStoreError(onError, 'Memcached', 'write', e, stackTrace);
     }
   }
 
@@ -312,8 +343,8 @@ class MemcachedRateLimiterStore implements AsyncRateLimiterStore {
     try {
       final fullKey = _makeKey(key);
       await client.delete(fullKey);
-    } catch (e) {
-      // Silently fail
+    } catch (e, stackTrace) {
+      _reportStoreError(onError, 'Memcached', 'delete', e, stackTrace);
     }
   }
 

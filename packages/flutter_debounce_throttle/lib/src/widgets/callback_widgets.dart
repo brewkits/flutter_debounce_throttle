@@ -1,5 +1,10 @@
 // Flutter widget wrappers for throttle and debounce operations.
 
+import 'dart:async';
+
+// Needed for InkWell. Newer Flutter versions deprecate this library in favour of
+// package:material_ui, which older supported versions cannot use.
+// ignore: deprecated_member_use
 import 'package:flutter/material.dart';
 import 'package:dart_debounce_throttle/dart_debounce_throttle.dart';
 
@@ -28,6 +33,14 @@ class _ThrottledCallbackState extends State<ThrottledCallback> {
   void initState() {
     super.initState();
     _throttler = Throttler(duration: widget.duration);
+  }
+
+  @override
+  void didUpdateWidget(ThrottledCallback oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.duration != widget.duration) {
+      _throttler.duration = widget.duration ?? Throttler.defaultDuration;
+    }
   }
 
   @override
@@ -292,7 +305,6 @@ class _AsyncDebouncedBuilderState extends State<AsyncDebouncedBuilder> {
   }
 
   void _wrapDebounce(Future<void> Function() action) {
-    // ignore: deprecated_member_use_from_same_package
     _debouncer.call(action);
   }
 
@@ -330,6 +342,14 @@ class _AsyncDebouncedCallbackState extends State<AsyncDebouncedCallback> {
   }
 
   @override
+  void didUpdateWidget(AsyncDebouncedCallback oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.duration != widget.duration) {
+      _debouncer.duration = widget.duration ?? AsyncDebouncer.defaultDuration;
+    }
+  }
+
+  @override
   void dispose() {
     _debouncer.dispose();
     super.dispose();
@@ -342,7 +362,6 @@ class _AsyncDebouncedCallbackState extends State<AsyncDebouncedCallback> {
     }
 
     return widget.builder(context, (text) {
-      // ignore: deprecated_member_use_from_same_package
       _debouncer.call(() async {
         widget.onChanged!(text);
       });
@@ -422,6 +441,14 @@ class _DebouncedQueryBuilderState<T> extends State<DebouncedQueryBuilder<T>> {
   }
 
   @override
+  void didUpdateWidget(DebouncedQueryBuilder<T> oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.duration != widget.duration) {
+      _debouncer.duration = widget.duration ?? AsyncDebouncer.defaultDuration;
+    }
+  }
+
+  @override
   void dispose() {
     _debouncer.dispose();
     super.dispose();
@@ -435,18 +462,13 @@ class _DebouncedQueryBuilderState<T> extends State<DebouncedQueryBuilder<T>> {
     }
 
     try {
-      // ignore: deprecated_member_use_from_same_package
-      final result = await _debouncer.call(() async {
-        return await widget.onQuery!(text);
-      });
+      final result =
+          await _debouncer.callWithResult(() => widget.onQuery!(text));
 
-      if (result != null) {
-        if (mounted) {
-          setState(() => _isLoading = false);
-        }
-        if (mounted && widget.onResult != null) {
-          widget.onResult!(result);
-        }
+      // Cancelled calls keep the loading state: a newer call owns it now.
+      if (result.isSuccess && mounted) {
+        setState(() => _isLoading = false);
+        widget.onResult?.call(result.value as T);
       }
     } catch (error, stackTrace) {
       if (mounted) {
@@ -467,7 +489,7 @@ class _DebouncedQueryBuilderState<T> extends State<DebouncedQueryBuilder<T>> {
 }
 
 /// Alias for backward compatibility.
-@Deprecated('Use DebouncedQueryBuilder instead. Will be removed in v2.0.0')
+@Deprecated('Use DebouncedQueryBuilder instead. Will be removed in 3.0.0')
 typedef AsyncDebouncedCallbackBuilder<T> = DebouncedQueryBuilder<T>;
 
 /// Async callback wrapper. Locks until Future completes (for form submit).
@@ -498,6 +520,15 @@ class _AsyncThrottledCallbackState extends State<AsyncThrottledCallback> {
   }
 
   @override
+  void didUpdateWidget(AsyncThrottledCallback oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.maxDuration != widget.maxDuration) {
+      _throttler.maxDuration =
+          widget.maxDuration ?? AsyncThrottler.defaultTimeout;
+    }
+  }
+
+  @override
   void dispose() {
     _throttler.dispose();
     super.dispose();
@@ -517,12 +548,15 @@ class _AsyncThrottledCallbackState extends State<AsyncThrottledCallback> {
 /// - Safe setState (auto-checks mounted)
 /// - Prevents duplicate submissions
 ///
+/// `onSuccess` and `onError` also run if the widget was removed in the
+/// meantime, so check `context.mounted` before using the context in them.
+///
 /// **Example:**
 /// ```dart
 /// AsyncThrottledCallbackBuilder(
 ///   onPressed: () async {
 ///     await api.submitForm();
-///     Navigator.pop(context);
+///     if (context.mounted) Navigator.pop(context);
 ///   },
 ///   onError: (error, stack) => showSnackbar('Error: $error'),
 ///   builder: (context, callback, isLoading) => ElevatedButton(
@@ -535,6 +569,10 @@ class AsyncThrottledCallbackBuilder extends StatefulWidget {
   final Future<void> Function()? onPressed;
   final void Function(Object error, StackTrace stackTrace)? onError;
   final VoidCallback? onSuccess;
+
+  /// If set, the button unlocks after this time even if [onPressed] is still
+  /// running, so the action can then be started a second time. Leave it null
+  /// for actions that must never overlap, such as payments.
   final Duration? maxDuration;
   final Widget Function(
     BuildContext context,
@@ -560,6 +598,8 @@ class _AsyncThrottledCallbackBuilderState
     extends State<AsyncThrottledCallbackBuilder> {
   late final AsyncThrottler _throttler;
   bool _isLoading = false;
+  int _runId = 0;
+  Timer? _timeoutTimer;
 
   @override
   void initState() {
@@ -568,7 +608,17 @@ class _AsyncThrottledCallbackBuilderState
   }
 
   @override
+  void didUpdateWidget(AsyncThrottledCallbackBuilder oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.maxDuration != widget.maxDuration) {
+      _throttler.maxDuration =
+          widget.maxDuration ?? AsyncThrottler.defaultTimeout;
+    }
+  }
+
+  @override
   void dispose() {
+    _timeoutTimer?.cancel();
     _throttler.dispose();
     super.dispose();
   }
@@ -576,23 +626,35 @@ class _AsyncThrottledCallbackBuilderState
   Future<void> _handlePress() async {
     if (_isLoading || widget.onPressed == null) return;
 
+    final runId = ++_runId;
     setState(() => _isLoading = true);
 
     try {
-      await _throttler.call(() async {
+      final running = _throttler.call(() async {
         await widget.onPressed!();
       });
-
-      if (mounted) {
-        setState(() => _isLoading = false);
+      // Only an explicit limit unlocks the button early. By default it stays
+      // locked until the action finishes, which is what payments need.
+      final limit = widget.maxDuration;
+      if (limit != null) {
+        _timeoutTimer = Timer(limit, () => _finishRun(runId));
       }
+      await running;
+
+      _finishRun(runId);
       widget.onSuccess?.call();
     } catch (error, stackTrace) {
-      if (mounted) {
-        setState(() => _isLoading = false);
-      }
+      _finishRun(runId);
       widget.onError?.call(error, stackTrace);
     }
+  }
+
+  void _finishRun(int runId) {
+    // A run that outlived maxDuration must not end the loading state of the
+    // run started after it.
+    if (!mounted || runId != _runId) return;
+    _timeoutTimer?.cancel();
+    if (_isLoading) setState(() => _isLoading = false);
   }
 
   @override
@@ -660,19 +722,34 @@ class ConcurrentAsyncThrottledBuilder extends StatefulWidget {
 
 class _ConcurrentAsyncThrottledBuilderState
     extends State<ConcurrentAsyncThrottledBuilder> {
-  late final ConcurrentAsyncThrottler _throttler;
+  late ConcurrentAsyncThrottler _throttler;
   bool _isLoading = false;
   int _pendingCount = 0;
 
   @override
   void initState() {
     super.initState();
-    _throttler = ConcurrentAsyncThrottler(
-      mode: widget.mode,
-      maxDuration: widget.maxDuration,
-      debugMode: widget.debugMode,
-      name: widget.name,
-    );
+    _throttler = _createThrottler();
+  }
+
+  ConcurrentAsyncThrottler _createThrottler() => ConcurrentAsyncThrottler(
+        mode: widget.mode,
+        maxDuration: widget.maxDuration,
+        debugMode: widget.debugMode,
+        name: widget.name,
+      );
+
+  @override
+  void didUpdateWidget(ConcurrentAsyncThrottledBuilder oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.mode != widget.mode ||
+        oldWidget.maxDuration != widget.maxDuration) {
+      // Waiting calls are dropped; a running one finishes on its own.
+      _throttler.dispose();
+      _throttler = _createThrottler();
+      _isLoading = false;
+      _pendingCount = 0;
+    }
   }
 
   @override
@@ -692,7 +769,7 @@ class _ConcurrentAsyncThrottledBuilderState
     }
 
     try {
-      await _throttler.call(() async {
+      final result = await _throttler.call(() async {
         await widget.onPressed!();
       });
 
@@ -702,7 +779,8 @@ class _ConcurrentAsyncThrottledBuilderState
           _pendingCount = _throttler.pendingCount;
         });
       }
-      widget.onSuccess?.call();
+      // A dropped call never ran, so it must not be reported as a success.
+      if (result.isExecuted) widget.onSuccess?.call();
     } catch (error, stackTrace) {
       if (mounted) {
         setState(() {
@@ -753,6 +831,14 @@ class _DebouncedCallbackState extends State<DebouncedCallback> {
   }
 
   @override
+  void didUpdateWidget(DebouncedCallback oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.duration != widget.duration) {
+      _debouncer.duration = widget.duration ?? Debouncer.defaultDuration;
+    }
+  }
+
+  @override
   void dispose() {
     _debouncer.dispose();
     super.dispose();
@@ -765,6 +851,10 @@ class _DebouncedCallbackState extends State<DebouncedCallback> {
 }
 
 /// Throttled tap with ripple effect.
+///
+/// Blocks for a fixed [duration] and does not wait for async work: a request
+/// slower than [duration] can be started twice. For payments, form submission
+/// and other requests use [AsyncThrottledCallbackBuilder] instead.
 ///
 /// **Example:**
 /// ```dart
@@ -809,6 +899,14 @@ class _ThrottledInkWellState extends State<ThrottledInkWell> {
   void initState() {
     super.initState();
     _throttler = Throttler(duration: widget.duration);
+  }
+
+  @override
+  void didUpdateWidget(ThrottledInkWell oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.duration != widget.duration) {
+      _throttler.duration = widget.duration ?? Throttler.defaultDuration;
+    }
   }
 
   @override
@@ -861,6 +959,14 @@ class _ThrottledTapWidgetState extends State<ThrottledTapWidget> {
   }
 
   @override
+  void didUpdateWidget(ThrottledTapWidget oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.duration != widget.duration) {
+      _throttler.duration = widget.duration ?? Throttler.defaultDuration;
+    }
+  }
+
+  @override
   void dispose() {
     _throttler.dispose();
     super.dispose();
@@ -902,6 +1008,14 @@ class _DebouncedTapWidgetState extends State<DebouncedTapWidget> {
   void initState() {
     super.initState();
     _debouncer = Debouncer(duration: widget.duration);
+  }
+
+  @override
+  void didUpdateWidget(DebouncedTapWidget oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.duration != widget.duration) {
+      _debouncer.duration = widget.duration ?? Debouncer.defaultDuration;
+    }
   }
 
   @override

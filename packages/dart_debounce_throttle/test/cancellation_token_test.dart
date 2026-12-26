@@ -2,9 +2,12 @@ import 'package:test/test.dart';
 import 'package:dart_debounce_throttle/dart_debounce_throttle.dart';
 import 'dart:async';
 
+import 'support/virtual_time.dart';
+
 void main() {
   group('ConcurrentAsyncThrottler - True Cancellation', () {
-    test('replace mode with CancellationToken prevents side effects', () async {
+    testVirtual('replace mode with CancellationToken prevents side effects',
+        () async {
       final throttler = ConcurrentAsyncThrottler(
         mode: ConcurrencyMode.replace,
         maxDuration: const Duration(seconds: 5),
@@ -39,7 +42,7 @@ void main() {
       throttler.dispose();
     });
 
-    test('CancellationException aborts task silently', () async {
+    testVirtual('CancellationException aborts task silently', () async {
       final throttler = ConcurrentAsyncThrottler(
         mode: ConcurrencyMode.replace,
         maxDuration: const Duration(seconds: 5),
