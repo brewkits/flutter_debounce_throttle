@@ -1,5 +1,7 @@
-import 'package:flutter_test/flutter_test.dart';
-import 'package:flutter_debounce_throttle/flutter_debounce_throttle.dart';
+import 'package:test/test.dart';
+import 'package:dart_debounce_throttle/dart_debounce_throttle.dart';
+
+import 'support/virtual_time.dart';
 
 void main() {
   group('ConcurrentAsyncThrottler', () {
@@ -21,7 +23,7 @@ void main() {
         expect(callCount, 1);
       });
 
-      test('drops calls while busy', () async {
+      testVirtual('drops calls while busy', () async {
         throttler = ConcurrentAsyncThrottler(
           mode: ConcurrencyMode.drop,
           maxDuration: const Duration(seconds: 5),
@@ -41,7 +43,7 @@ void main() {
         expect(callCount, 1);
       });
 
-      test('allows new calls after completion', () async {
+      testVirtual('allows new calls after completion', () async {
         throttler = ConcurrentAsyncThrottler(
           mode: ConcurrencyMode.drop,
           maxDuration: const Duration(seconds: 5),
@@ -66,7 +68,7 @@ void main() {
         throttler.dispose();
       });
 
-      test('queues and executes in order', () async {
+      testVirtual('queues and executes in order', () async {
         throttler = ConcurrentAsyncThrottler(
           mode: ConcurrencyMode.enqueue,
           maxDuration: const Duration(seconds: 5),
@@ -92,7 +94,7 @@ void main() {
         expect(results, [1, 2, 3]);
       });
 
-      test('queueSize returns correct count', () {
+      testVirtual('queueSize returns correct count', () {
         throttler = ConcurrentAsyncThrottler(
           mode: ConcurrencyMode.enqueue,
           maxDuration: const Duration(seconds: 5),
@@ -118,7 +120,7 @@ void main() {
         throttler.dispose();
       });
 
-      test('cancels current and starts new', () async {
+      testVirtual('cancels current and starts new', () async {
         throttler = ConcurrentAsyncThrottler(
           mode: ConcurrencyMode.replace,
           maxDuration: const Duration(seconds: 5),
@@ -153,7 +155,7 @@ void main() {
         throttler.dispose();
       });
 
-      test('keeps only the latest pending call', () async {
+      testVirtual('keeps only the latest pending call', () async {
         throttler = ConcurrentAsyncThrottler(
           mode: ConcurrencyMode.keepLatest,
           maxDuration: const Duration(seconds: 5),
@@ -180,7 +182,7 @@ void main() {
     });
 
     group('common functionality', () {
-      test('isLocked returns correct state', () async {
+      testVirtual('isLocked returns correct state', () async {
         final throttler = ConcurrentAsyncThrottler(
           mode: ConcurrencyMode.drop,
           maxDuration: const Duration(seconds: 5),
@@ -200,7 +202,7 @@ void main() {
         throttler.dispose();
       });
 
-      test('reset clears state', () async {
+      testVirtual('reset clears state', () async {
         final throttler = ConcurrentAsyncThrottler(
           mode: ConcurrencyMode.enqueue,
           maxDuration: const Duration(seconds: 5),
@@ -235,7 +237,7 @@ void main() {
         throttler.dispose();
       });
 
-      test('timeout unlocks stuck operations', () async {
+      testVirtual('timeout unlocks stuck operations', () async {
         final throttler = ConcurrentAsyncThrottler(
           mode: ConcurrencyMode.drop,
           maxDuration: const Duration(milliseconds: 50),
@@ -259,7 +261,7 @@ void main() {
     // ========================================================================
 
     group('maxQueueSize', () {
-      test('unlimited by default (null)', () async {
+      testVirtual('unlimited by default (null)', () async {
         final throttler = ConcurrentAsyncThrottler(
           mode: ConcurrencyMode.enqueue,
           maxDuration: const Duration(seconds: 5),
@@ -280,7 +282,7 @@ void main() {
         throttler.dispose();
       });
 
-      test('limits queue when maxQueueSize is set', () {
+      testVirtual('limits queue when maxQueueSize is set', () {
         final throttler = ConcurrentAsyncThrottler(
           mode: ConcurrencyMode.enqueue,
           maxDuration: const Duration(seconds: 5),
@@ -303,7 +305,7 @@ void main() {
     });
 
     group('QueueOverflowStrategy.dropNewest', () {
-      test('rejects new calls when queue is full', () async {
+      testVirtual('rejects new calls when queue is full', () async {
         final results = <int>[];
 
         final throttler = ConcurrentAsyncThrottler(
@@ -337,7 +339,7 @@ void main() {
         throttler.dispose();
       });
 
-      test('maintains FIFO order for queued items', () async {
+      testVirtual('maintains FIFO order for queued items', () async {
         final results = <int>[];
 
         final throttler = ConcurrentAsyncThrottler(
@@ -367,7 +369,7 @@ void main() {
         throttler.dispose();
       });
 
-      test('queueSize respects limit with dropNewest', () {
+      testVirtual('queueSize respects limit with dropNewest', () {
         final throttler = ConcurrentAsyncThrottler(
           mode: ConcurrencyMode.enqueue,
           maxDuration: const Duration(seconds: 5),
@@ -392,7 +394,7 @@ void main() {
     });
 
     group('QueueOverflowStrategy.dropOldest', () {
-      test('removes oldest when queue is full', () async {
+      testVirtual('removes oldest when queue is full', () async {
         final results = <int>[];
 
         final throttler = ConcurrentAsyncThrottler(
@@ -423,7 +425,8 @@ void main() {
         throttler.dispose();
       });
 
-      test('dropped items resolve with ThrottlerResult.dropped', () async {
+      testVirtual('dropped items resolve with ThrottlerResult.dropped',
+          () async {
         final throttler = ConcurrentAsyncThrottler(
           mode: ConcurrencyMode.enqueue,
           maxDuration: const Duration(seconds: 5),
@@ -450,7 +453,7 @@ void main() {
         throttler.dispose();
       });
 
-      test('always keeps latest items', () async {
+      testVirtual('always keeps latest items', () async {
         final results = <int>[];
 
         final throttler = ConcurrentAsyncThrottler(
@@ -482,7 +485,7 @@ void main() {
     });
 
     group('maxQueueSize edge cases', () {
-      test('maxQueueSize of 1 works correctly', () async {
+      testVirtual('maxQueueSize of 1 works correctly', () async {
         final results = <int>[];
 
         final throttler = ConcurrentAsyncThrottler(
@@ -511,7 +514,7 @@ void main() {
         throttler.dispose();
       });
 
-      test('works with debugMode', () async {
+      testVirtual('works with debugMode', () async {
         final throttler = ConcurrentAsyncThrottler(
           mode: ConcurrencyMode.enqueue,
           maxDuration: const Duration(seconds: 5),
@@ -537,7 +540,7 @@ void main() {
         // No assertion - just verify debug logging doesn't crash
       });
 
-      test('reset clears queue and overflow state', () async {
+      testVirtual('reset clears queue and overflow state', () async {
         final throttler = ConcurrentAsyncThrottler(
           mode: ConcurrencyMode.enqueue,
           maxDuration: const Duration(seconds: 5),
@@ -563,7 +566,7 @@ void main() {
         throttler.dispose();
       });
 
-      test('pendingCount includes active + queued', () {
+      testVirtual('pendingCount includes active + queued', () {
         final throttler = ConcurrentAsyncThrottler(
           mode: ConcurrencyMode.enqueue,
           maxDuration: const Duration(seconds: 5),
@@ -587,7 +590,7 @@ void main() {
     });
 
     group('Real-world scenarios', () {
-      test('chat message queue with limit', () async {
+      testVirtual('chat message queue with limit', () async {
         final sentMessages = <String>[];
 
         final chatSender = ConcurrentAsyncThrottler(
@@ -627,7 +630,7 @@ void main() {
         chatSender.dispose();
       });
 
-      test('API request queue with backpressure', () async {
+      testVirtual('API request queue with backpressure', () async {
         var processedRequests = 0;
         var rejectedRequests = 0;
 

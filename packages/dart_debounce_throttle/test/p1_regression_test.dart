@@ -5,6 +5,8 @@ import 'package:dart_debounce_throttle/src/rate_limiter_stores/redis_store.dart'
 import 'package:fake_async/fake_async.dart';
 import 'package:test/test.dart';
 
+import 'support/virtual_time.dart';
+
 const _ms = Duration(milliseconds: 1);
 
 void main() {
@@ -99,7 +101,7 @@ void main() {
   });
 
   group('AsyncDebouncer', () {
-    test('a superseded failure does not cancel the newer call', () {
+    testVirtual('a superseded failure does not cancel the newer call', () {
       fakeAsync((async) {
         final debouncer = AsyncDebouncer(
           duration: _ms * 50,
@@ -121,7 +123,7 @@ void main() {
       });
     });
 
-    test('isExecuting covers the time after the delay', () {
+    testVirtual('isExecuting covers the time after the delay', () {
       fakeAsync((async) {
         final debouncer = AsyncDebouncer(duration: _ms * 50);
         debouncer.call(() => Future<void>.delayed(_ms * 100));
@@ -145,7 +147,8 @@ void main() {
       expect(throttler.isLocked, isFalse);
     });
 
-    test('a call that outlived its timeout does not free a newer lock', () {
+    testVirtual('a call that outlived its timeout does not free a newer lock',
+        () {
       fakeAsync((async) {
         final throttler = AsyncThrottler(maxDuration: _ms * 50);
         throttler.call(() => Future<void>.delayed(_ms * 80));
@@ -181,7 +184,7 @@ void main() {
         });
       });
 
-      test('${mode.name} never overlaps calls without one', () {
+      testVirtual('${mode.name} never overlaps calls without one', () {
         fakeAsync((async) {
           final throttler = ConcurrentAsyncThrottler(mode: mode);
           var active = 0;

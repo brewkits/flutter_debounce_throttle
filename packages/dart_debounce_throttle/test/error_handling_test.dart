@@ -1,9 +1,11 @@
 import 'package:dart_debounce_throttle/dart_debounce_throttle.dart';
 import 'package:test/test.dart';
 
+import 'support/virtual_time.dart';
+
 void main() {
   group('Debouncer Error Handling', () {
-    test('onError callback is called when callback throws', () async {
+    testVirtual('onError callback is called when callback throws', () async {
       Object? caughtError;
       StackTrace? caughtStack;
 
@@ -30,7 +32,7 @@ void main() {
       debouncer.dispose();
     });
 
-    test('error is logged when onError is not provided', () async {
+    testVirtual('error is logged when onError is not provided', () async {
       final debouncer = Debouncer(
         duration: const Duration(milliseconds: 50),
         // No onError callback
@@ -47,7 +49,7 @@ void main() {
       debouncer.dispose();
     });
 
-    test('onError handler errors are caught and logged', () async {
+    testVirtual('onError handler errors are caught and logged', () async {
       final debouncer = Debouncer(
         duration: const Duration(milliseconds: 50),
         onError: (error, stackTrace) {
@@ -66,7 +68,7 @@ void main() {
       debouncer.dispose();
     });
 
-    test('resetOnError works with onError callback', () async {
+    testVirtual('resetOnError works with onError callback', () async {
       var errorCount = 0;
       var executeCount = 0;
 
@@ -102,7 +104,7 @@ void main() {
   });
 
   group('Throttler Error Handling', () {
-    test('onError callback is called when callback throws', () async {
+    testVirtual('onError callback is called when callback throws', () async {
       Object? caughtError;
       StackTrace? caughtStack;
 
@@ -363,7 +365,8 @@ void main() {
   });
 
   group('Integration Tests', () {
-    test('multiple limiters with error handlers work independently', () async {
+    testVirtual('multiple limiters with error handlers work independently',
+        () async {
       var debounceErrors = 0;
       var throttleErrors = 0;
 

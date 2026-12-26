@@ -1,5 +1,7 @@
-import 'package:flutter_test/flutter_test.dart';
-import 'package:flutter_debounce_throttle/flutter_debounce_throttle.dart';
+import 'package:test/test.dart';
+import 'package:dart_debounce_throttle/dart_debounce_throttle.dart';
+
+import 'support/virtual_time.dart';
 
 void main() {
   group('AsyncDebouncer', () {
@@ -9,7 +11,7 @@ void main() {
       debouncer.dispose();
     });
 
-    test('executes async callback after delay', () async {
+    testVirtual('executes async callback after delay', () async {
       debouncer = AsyncDebouncer(duration: const Duration(milliseconds: 50));
       int? result;
 
@@ -24,7 +26,8 @@ void main() {
       expect(result, 42);
     });
 
-    test('cancels previous calls and only returns last result', () async {
+    testVirtual('cancels previous calls and only returns last result',
+        () async {
       debouncer = AsyncDebouncer(duration: const Duration(milliseconds: 50));
       final results = <int>[];
 
@@ -53,7 +56,7 @@ void main() {
       expect(results, [3]);
     });
 
-    test('returns null for cancelled calls', () async {
+    testVirtual('returns null for cancelled calls', () async {
       debouncer = AsyncDebouncer(duration: const Duration(milliseconds: 50));
       int? result1;
       int? result2;
@@ -67,7 +70,7 @@ void main() {
       expect(result2, 2); // Executed
     });
 
-    test('isPending returns correct state', () async {
+    testVirtual('isPending returns correct state', () async {
       debouncer = AsyncDebouncer(duration: const Duration(milliseconds: 50));
 
       expect(debouncer.isPending, false);
@@ -83,7 +86,7 @@ void main() {
       expect(debouncer.isPending, false);
     });
 
-    test('cancel() prevents pending execution', () async {
+    testVirtual('cancel() prevents pending execution', () async {
       debouncer = AsyncDebouncer(duration: const Duration(milliseconds: 50));
       int? result;
 
@@ -115,7 +118,7 @@ void main() {
       expect(result, 42);
     });
 
-    test('dispose cancels pending operations', () async {
+    testVirtual('dispose cancels pending operations', () async {
       debouncer = AsyncDebouncer(duration: const Duration(milliseconds: 100));
       int? result;
 
@@ -128,7 +131,7 @@ void main() {
       expect(result, isNull);
     });
 
-    test('rapid calls only execute last', () async {
+    testVirtual('rapid calls only execute last', () async {
       debouncer = AsyncDebouncer(duration: const Duration(milliseconds: 50));
       int executionCount = 0;
 
@@ -224,7 +227,7 @@ void main() {
       expect(result.value, isNull);
     });
 
-    test('returns cancelled result when superseded', () async {
+    testVirtual('returns cancelled result when superseded', () async {
       debouncer = AsyncDebouncer(duration: const Duration(milliseconds: 50));
 
       DebounceResult<int>? result1;
@@ -241,7 +244,7 @@ void main() {
       expect(result2!.value, 2);
     });
 
-    test('distinguishes cancelled from actual null result', () async {
+    testVirtual('distinguishes cancelled from actual null result', () async {
       debouncer = AsyncDebouncer(duration: const Duration(milliseconds: 50));
 
       DebounceResult<String?>? cancelledResult;
@@ -268,7 +271,7 @@ void main() {
       expect(nullResult!.value, isNull);
     });
 
-    test('returns cancelled when cancel() is called', () async {
+    testVirtual('returns cancelled when cancel() is called', () async {
       debouncer = AsyncDebouncer(duration: const Duration(milliseconds: 100));
 
       DebounceResult<int>? result;

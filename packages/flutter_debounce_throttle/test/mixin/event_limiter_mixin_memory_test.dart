@@ -1,6 +1,8 @@
 import 'package:flutter_debounce_throttle/flutter_debounce_throttle.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import '../support/virtual_time.dart';
+
 class TestController with EventLimiterMixin {
   void simulateSpam(int count) {
     for (var i = 0; i < count; i++) {
@@ -103,7 +105,8 @@ void main() {
       DebounceThrottleConfig.reset();
     });
 
-    test('auto-cleanup can be disabled by setting TTL to null', () async {
+    testVirtual('auto-cleanup can be disabled by setting TTL to null',
+        () async {
       // Explicitly disable auto-cleanup
       DebounceThrottleConfig.init(limiterAutoCleanupTTL: null);
 
@@ -211,7 +214,8 @@ void main() {
       controller.cancelAll();
     });
 
-    test('auto-cleanup only triggers when threshold is exceeded', () async {
+    testVirtual('auto-cleanup only triggers when threshold is exceeded',
+        () async {
       DebounceThrottleConfig.init(
         limiterAutoCleanupTTL: const Duration(milliseconds: 100),
         limiterAutoCleanupThreshold: 100,
@@ -259,7 +263,7 @@ void main() {
   });
 
   group('Manual Cleanup Methods', () {
-    test('cleanupInactive() removes only inactive limiters', () async {
+    testVirtual('cleanupInactive() removes only inactive limiters', () async {
       final controller = TestController();
 
       // Add some limiters

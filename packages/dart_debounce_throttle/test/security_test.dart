@@ -2,6 +2,8 @@ import 'dart:async';
 import 'package:dart_debounce_throttle/dart_debounce_throttle.dart';
 import 'package:test/test.dart';
 
+import 'support/virtual_time.dart';
+
 void main() {
   group('Security & Robustness Tests', () {
     test('RateLimiter handles extreme bounds without crashing (DoS protection)',
@@ -45,7 +47,7 @@ void main() {
       batcher.dispose(); // Ensure it cleans up
     });
 
-    test('AsyncThrottler does not leak completers on infinite timeout',
+    testVirtual('AsyncThrottler does not leak completers on infinite timeout',
         () async {
       final throttler = AsyncThrottler();
       // Emulate a hanging Future

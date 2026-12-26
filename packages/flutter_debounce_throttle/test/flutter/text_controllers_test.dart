@@ -2,6 +2,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:flutter_debounce_throttle/flutter_debounce_throttle.dart';
 
+import '../support/virtual_time.dart';
+
 void main() {
   group('DebouncedTextController', () {
     late DebouncedTextController controller;
@@ -64,7 +66,7 @@ void main() {
       expect(lastValue, 'changed');
     });
 
-    test('cancel prevents callback', () async {
+    testVirtual('cancel prevents callback', () async {
       String? lastValue;
 
       controller = DebouncedTextController(
@@ -105,7 +107,7 @@ void main() {
       expect(controller.text, 'hello');
     });
 
-    test('clear clears text value', () {
+    testVirtual('clear clears text value', () {
       controller = DebouncedTextController(
         duration: const Duration(milliseconds: 100),
         onChanged: (text) {},
@@ -244,7 +246,7 @@ void main() {
       controller.dispose();
     });
 
-    test('isLoading returns correct state', () async {
+    testVirtual('isLoading returns correct state', () async {
       final controller = AsyncDebouncedTextController<String>(
         duration: const Duration(milliseconds: 50),
         onChanged: (query) async {
@@ -269,7 +271,7 @@ void main() {
       controller.dispose();
     });
 
-    test('cancel stops loading', () async {
+    testVirtual('cancel stops loading', () async {
       final controller = AsyncDebouncedTextController<String>(
         duration: const Duration(milliseconds: 50),
         onChanged: (query) async {
