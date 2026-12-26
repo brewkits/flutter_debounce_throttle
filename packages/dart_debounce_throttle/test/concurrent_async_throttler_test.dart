@@ -6,7 +6,7 @@ import 'support/virtual_time.dart';
 void main() {
   group('ConcurrentAsyncThrottler', () {
     group('drop mode', () {
-      late ConcurrentAsyncThrottler throttler;
+      var throttler = ConcurrentAsyncThrottler();
 
       tearDown(() {
         throttler.dispose();
@@ -62,7 +62,7 @@ void main() {
     });
 
     group('enqueue mode', () {
-      late ConcurrentAsyncThrottler throttler;
+      var throttler = ConcurrentAsyncThrottler();
 
       tearDown(() {
         throttler.dispose();
@@ -114,7 +114,7 @@ void main() {
     });
 
     group('replace mode', () {
-      late ConcurrentAsyncThrottler throttler;
+      var throttler = ConcurrentAsyncThrottler();
 
       tearDown(() {
         throttler.dispose();
@@ -149,7 +149,7 @@ void main() {
     });
 
     group('keepLatest mode', () {
-      late ConcurrentAsyncThrottler throttler;
+      var throttler = ConcurrentAsyncThrottler();
 
       tearDown(() {
         throttler.dispose();

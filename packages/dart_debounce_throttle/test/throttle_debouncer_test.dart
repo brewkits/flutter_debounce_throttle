@@ -5,7 +5,7 @@ import 'support/virtual_time.dart';
 
 void main() {
   group('ThrottleDebouncer', () {
-    late ThrottleDebouncer throttleDebouncer;
+    var throttleDebouncer = ThrottleDebouncer();
 
     tearDown(() {
       throttleDebouncer.dispose();

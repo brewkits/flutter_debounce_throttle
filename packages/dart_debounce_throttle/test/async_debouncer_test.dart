@@ -5,7 +5,7 @@ import 'support/virtual_time.dart';
 
 void main() {
   group('AsyncDebouncer', () {
-    late AsyncDebouncer debouncer;
+    var debouncer = AsyncDebouncer();
 
     tearDown(() {
       debouncer.dispose();
@@ -147,14 +147,12 @@ void main() {
     });
 
     test('works with different return types', () async {
-      final stringDebouncer = AsyncDebouncer(
+      debouncer = AsyncDebouncer(
         duration: const Duration(milliseconds: 50),
       );
 
-      final result = await stringDebouncer.call(() async => 'hello');
+      final result = await debouncer.call(() async => 'hello');
       expect(result, 'hello');
-
-      stringDebouncer.dispose();
     });
 
     test('handles errors in async callback', () async {
@@ -201,7 +199,7 @@ void main() {
   });
 
   group('AsyncDebouncer.callWithResult', () {
-    late AsyncDebouncer debouncer;
+    var debouncer = AsyncDebouncer();
 
     tearDown(() {
       debouncer.dispose();

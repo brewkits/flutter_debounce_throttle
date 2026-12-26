@@ -62,8 +62,9 @@ void main() {
       test('refills tokens over time', () async {
         final limiter = RateLimiter(
           maxTokens: 5,
-          refillRate: 10, // 10 tokens per 100ms
-          refillInterval: const Duration(milliseconds: 100),
+          refillRate: 1,
+          // Long enough that a slow machine cannot refill while draining.
+          refillInterval: const Duration(milliseconds: 800),
         );
 
         // Consume all tokens
@@ -73,7 +74,7 @@ void main() {
         expect(limiter.availableTokens, 0);
 
         // Wait for refill
-        await Future.delayed(const Duration(milliseconds: 150));
+        await Future.delayed(const Duration(milliseconds: 900));
 
         // Should have refilled (but capped at maxTokens)
         expect(limiter.availableTokens, greaterThan(0));

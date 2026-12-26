@@ -5,7 +5,7 @@ import 'support/virtual_time.dart';
 
 void main() {
   group('Debouncer', () {
-    late Debouncer debouncer;
+    var debouncer = Debouncer();
 
     tearDown(() {
       debouncer.dispose();

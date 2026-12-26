@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:flutter_debounce_throttle/flutter_debounce_throttle.dart';
 
@@ -267,6 +269,29 @@ void main() {
 
         expect(controller.value, 2);
       });
+    });
+
+    testVirtual('async limiters are counted, cleaned up and reconfigured',
+        () async {
+      Future<void> hang() => Completer<void>().future;
+      controller.debounceAsync('a', () async => 1);
+      controller.throttleAsync('b', hang);
+      expect(controller.activeLimitersCount, 2);
+      expect(controller.cleanupInactive(), 0, reason: 'both are busy');
+
+      // A new maxDuration applies from the next call on.
+      controller.cancel('b');
+      controller.throttleAsync('b', hang,
+          maxDuration: const Duration(milliseconds: 20));
+      await Future<void>.delayed(const Duration(milliseconds: 500));
+      expect(controller.activeLimitersCount, 0);
+      expect(controller.cleanupInactive(), 2);
+
+      controller.throttle('c', () {});
+      controller.debounceAsync('d', () async => 1);
+      controller.throttleAsync('e', () async {});
+      expect(controller.cleanupUnused(const Duration(days: -1)), 3);
+      expect(controller.totalLimitersCount, 0);
     });
   });
 }

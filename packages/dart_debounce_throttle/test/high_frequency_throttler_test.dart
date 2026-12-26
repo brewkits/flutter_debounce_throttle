@@ -3,7 +3,7 @@ import 'package:dart_debounce_throttle/dart_debounce_throttle.dart';
 
 void main() {
   group('HighFrequencyThrottler', () {
-    late HighFrequencyThrottler throttler;
+    var throttler = HighFrequencyThrottler();
 
     tearDown(() {
       throttler.dispose();
@@ -22,7 +22,7 @@ void main() {
 
     test('blocks calls within duration', () {
       throttler = HighFrequencyThrottler(
-        duration: const Duration(milliseconds: 100),
+        duration: const Duration(minutes: 1),
       );
       int callCount = 0;
 
@@ -70,7 +70,7 @@ void main() {
 
     test('reset clears last execution time', () {
       throttler = HighFrequencyThrottler(
-        duration: const Duration(milliseconds: 100),
+        duration: const Duration(minutes: 1),
       );
       int callCount = 0;
 
@@ -85,7 +85,7 @@ void main() {
 
     test('wrap returns VoidCallback', () {
       throttler = HighFrequencyThrottler(
-        duration: const Duration(milliseconds: 100),
+        duration: const Duration(minutes: 1),
       );
       int callCount = 0;
 
@@ -155,11 +155,11 @@ void main() {
     });
 
     test('multiple throttlers work independently', () {
-      final throttler1 = HighFrequencyThrottler(
-        duration: const Duration(milliseconds: 100),
+      final throttler1 = throttler = HighFrequencyThrottler(
+        duration: const Duration(minutes: 1),
       );
       final throttler2 = HighFrequencyThrottler(
-        duration: const Duration(milliseconds: 100),
+        duration: const Duration(minutes: 1),
       );
 
       int count1 = 0;

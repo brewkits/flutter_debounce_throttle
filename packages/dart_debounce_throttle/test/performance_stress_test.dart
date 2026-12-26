@@ -264,7 +264,7 @@ void main() {
       final limiter = RateLimiter(
         maxTokens: 2,
         refillRate: 2,
-        refillInterval: const Duration(milliseconds: 80),
+        refillInterval: const Duration(milliseconds: 1600),
       );
 
       // Drain initial tokens
@@ -272,7 +272,7 @@ void main() {
       limiter.tryAcquire();
       expect(limiter.tryAcquire(), false);
 
-      await Future.delayed(const Duration(milliseconds: 120));
+      await Future.delayed(const Duration(milliseconds: 900));
 
       expect(limiter.tryAcquire(), true);
       limiter.dispose();
@@ -1045,13 +1045,13 @@ void main() {
       final limiter = RateLimiter(
         maxTokens: 1,
         refillRate: 1,
-        refillInterval: const Duration(milliseconds: 100),
+        refillInterval: const Duration(milliseconds: 800),
       );
 
       expect(limiter.tryAcquire(), true);
       expect(limiter.tryAcquire(), false);
 
-      await Future.delayed(const Duration(milliseconds: 120));
+      await Future.delayed(const Duration(milliseconds: 900));
 
       expect(limiter.tryAcquire(), true);
       limiter.dispose();

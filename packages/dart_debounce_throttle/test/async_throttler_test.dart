@@ -5,7 +5,7 @@ import 'support/virtual_time.dart';
 
 void main() {
   group('AsyncThrottler', () {
-    late AsyncThrottler throttler;
+    var throttler = AsyncThrottler();
 
     tearDown(() {
       throttler.dispose();
