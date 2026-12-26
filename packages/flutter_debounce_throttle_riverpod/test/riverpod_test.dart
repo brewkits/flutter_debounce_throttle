@@ -4,6 +4,8 @@ import 'package:flutter_debounce_throttle_riverpod/flutter_debounce_throttle_riv
 import 'package:riverpod/riverpod.dart';
 import 'package:test/test.dart';
 
+import 'support/virtual_time.dart';
+
 // ─── Test provider ────────────────────────────────────────────────────────────
 
 /// A real provider whose [ref] is exposed and whose lifecycle the test controls.
@@ -56,7 +58,7 @@ void main() {
       expect(ctrl, isA<EventLimiterController>());
     });
 
-    test('cancelAll is called when provider is disposed', () async {
+    testVirtual('cancelAll is called when provider is disposed', () async {
       final provider = _TestProvider();
       final ctrl = _controller(provider);
       var fired = false;
@@ -79,7 +81,7 @@ void main() {
       }, returnsNormally);
     });
 
-    test('calls after dispose are silently dropped', () async {
+    testVirtual('calls after dispose are silently dropped', () async {
       final provider = _TestProvider();
       final ctrl = _controller(provider);
       provider.dispose();
@@ -112,7 +114,7 @@ void main() {
   // ─── Debounce ────────────────────────────────────────────────────────────
 
   group('EventLimiterController — debounce', () {
-    test('executes action after duration', () async {
+    testVirtual('executes action after duration', () async {
       final provider = _TestProvider();
       final ctrl = _controller(provider);
       var count = 0;
@@ -126,7 +128,7 @@ void main() {
       provider.dispose();
     });
 
-    test('100 rapid calls collapse to 1 execution', () async {
+    testVirtual('100 rapid calls collapse to 1 execution', () async {
       final provider = _TestProvider();
       final ctrl = _controller(provider);
       var count = 0;
@@ -141,7 +143,7 @@ void main() {
       provider.dispose();
     });
 
-    test('last value wins', () async {
+    testVirtual('last value wins', () async {
       final provider = _TestProvider();
       final ctrl = _controller(provider);
       var last = 0;
@@ -157,7 +159,7 @@ void main() {
       provider.dispose();
     });
 
-    test('different IDs are independent', () async {
+    testVirtual('different IDs are independent', () async {
       final provider = _TestProvider();
       final ctrl = _controller(provider);
       final log = <String>[];
@@ -172,7 +174,7 @@ void main() {
       provider.dispose();
     });
 
-    test('cancel(id) prevents specific debounce from firing', () async {
+    testVirtual('cancel(id) prevents specific debounce from firing', () async {
       final provider = _TestProvider();
       final ctrl = _controller(provider);
       var fired = false;
@@ -186,7 +188,7 @@ void main() {
       provider.dispose();
     });
 
-    test('cancelAll() stops all pending debounces', () async {
+    testVirtual('cancelAll() stops all pending debounces', () async {
       final provider = _TestProvider();
       final ctrl = _controller(provider);
       var count = 0;
@@ -203,7 +205,7 @@ void main() {
       provider.dispose();
     });
 
-    test('reuse same ID: timer resets correctly', () async {
+    testVirtual('reuse same ID: timer resets correctly', () async {
       final provider = _TestProvider();
       final ctrl = _controller(provider);
       var count = 0;
@@ -219,7 +221,7 @@ void main() {
       provider.dispose();
     });
 
-    test('sequential debounces (with gap) each execute once', () async {
+    testVirtual('sequential debounces (with gap) each execute once', () async {
       final provider = _TestProvider();
       final ctrl = _controller(provider);
       var count = 0;
@@ -265,7 +267,7 @@ void main() {
       provider.dispose();
     });
 
-    test('allows execution after cooldown', () async {
+    testVirtual('allows execution after cooldown', () async {
       final provider = _TestProvider();
       final ctrl = _controller(provider);
       var count = 0;
@@ -440,7 +442,7 @@ void main() {
   // ─── Async Throttle ───────────────────────────────────────────────────────
 
   group('EventLimiterController — throttleAsync', () {
-    test('first call executes, concurrent calls are ignored', () async {
+    testVirtual('first call executes, concurrent calls are ignored', () async {
       final provider = _TestProvider();
       final ctrl = _controller(provider);
       var count = 0;
@@ -464,7 +466,7 @@ void main() {
       provider.dispose();
     });
 
-    test('executes after previous completes', () async {
+    testVirtual('executes after previous completes', () async {
       final provider = _TestProvider();
       final ctrl = _controller(provider);
       var count = 0;
@@ -524,7 +526,7 @@ void main() {
   // ─── Real-World: Search Notifier Simulation ───────────────────────────────
 
   group('Real-world: search notifier simulation', () {
-    test('debounced search: only last query reaches API', () async {
+    testVirtual('debounced search: only last query reaches API', () async {
       final provider = _TestProvider();
       final ctrl = _controller(provider);
       final apiHits = <String>[];
@@ -552,7 +554,7 @@ void main() {
       provider.dispose();
     });
 
-    test('throttled save: rapid saves produce 1 API call', () async {
+    testVirtual('throttled save: rapid saves produce 1 API call', () async {
       final provider = _TestProvider();
       final ctrl = _controller(provider);
       var saveCount = 0;
@@ -567,7 +569,7 @@ void main() {
       provider.dispose();
     });
 
-    test('provider dispose cancels in-flight debounce', () async {
+    testVirtual('provider dispose cancels in-flight debounce', () async {
       final provider = _TestProvider();
       final ctrl = _controller(provider);
       var stateUpdated = false;
@@ -590,7 +592,8 @@ void main() {
       expect(stateUpdated, false); // State not updated after dispose
     });
 
-    test('DebounceResult.when() enables clean BLoC/Notifier emit pattern',
+    testVirtual(
+        'DebounceResult.when() enables clean BLoC/Notifier emit pattern',
         () async {
       final provider = _TestProvider();
       final ctrl = _controller(provider);
@@ -623,7 +626,8 @@ void main() {
       provider.dispose();
     });
 
-    test('multiple operations on same controller are independent', () async {
+    testVirtual('multiple operations on same controller are independent',
+        () async {
       final provider = _TestProvider();
       final ctrl = _controller(provider);
       var searchCount = 0;
@@ -653,7 +657,7 @@ void main() {
   // ─── Standalone Usage ─────────────────────────────────────────────────────
 
   group('EventLimiterController.standalone', () {
-    test('debounce works without ref', () async {
+    testVirtual('debounce works without ref', () async {
       final ctrl = EventLimiterController.standalone();
       var count = 0;
 
@@ -665,7 +669,7 @@ void main() {
       ctrl.dispose();
     });
 
-    test('dispose cancels pending timers', () async {
+    testVirtual('dispose cancels pending timers', () async {
       final ctrl = EventLimiterController.standalone();
       var fired = false;
 

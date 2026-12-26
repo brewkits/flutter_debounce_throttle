@@ -1,5 +1,7 @@
-import 'package:flutter_test/flutter_test.dart';
-import 'package:flutter_debounce_throttle/flutter_debounce_throttle.dart';
+import 'package:test/test.dart';
+import 'package:dart_debounce_throttle/dart_debounce_throttle.dart';
+
+import 'support/virtual_time.dart';
 
 /// Integration tests for dart_debounce_throttle
 ///
@@ -8,7 +10,7 @@ import 'package:flutter_debounce_throttle/flutter_debounce_throttle.dart';
 void main() {
   group('Integration Tests', () {
     group('RateLimiter + Debouncer combination', () {
-      test('rate limit API calls with debounced search', () async {
+      testVirtual('rate limit API calls with debounced search', () async {
         // Scenario: Search input with rate limiting
         // - Debounce user input (300ms)
         // - Rate limit actual API calls (max 5 per second)
@@ -68,7 +70,7 @@ void main() {
     });
 
     group('Leading Debouncer + BatchThrottler combination', () {
-      test('immediate feedback with batched API calls', () async {
+      testVirtual('immediate feedback with batched API calls', () async {
         // Scenario: Button with immediate visual feedback, batched analytics
         // - Leading edge debounce for immediate UI feedback
         // - Batch analytics events
@@ -120,7 +122,7 @@ void main() {
     });
 
     group('ConcurrentAsyncThrottler + RateLimiter combination', () {
-      test('queued async operations with rate limiting', () async {
+      testVirtual('queued async operations with rate limiting', () async {
         // Scenario: File upload queue with rate limiting
         // - Queue uploads (max 3 pending)
         // - Rate limit to prevent server overload
@@ -168,7 +170,7 @@ void main() {
     });
 
     group('Extension methods integration', () {
-      test('extensions work with Duration extensions', () async {
+      testVirtual('extensions work with Duration extensions', () async {
         var callCount = 0;
         final debounced = (() => callCount++).debounced(50.ms);
 
@@ -202,7 +204,7 @@ void main() {
     });
 
     group('Error handling integration', () {
-      test('errors in one component dont affect others', () async {
+      testVirtual('errors in one component dont affect others', () async {
         final results = <String>[];
 
         final debouncer = Debouncer(
@@ -245,7 +247,7 @@ void main() {
     });
 
     group('Memory and lifecycle integration', () {
-      test('disposing all components cleans up properly', () async {
+      testVirtual('disposing all components cleans up properly', () async {
         final components = <dynamic>[];
 
         // Create many components
@@ -283,7 +285,7 @@ void main() {
     });
 
     group('Real-world system test', () {
-      test('e-commerce checkout flow', () async {
+      testVirtual('e-commerce checkout flow', () async {
         // Simulate complete checkout flow with multiple limiters
         final events = <String>[];
 
@@ -359,7 +361,7 @@ void main() {
         checkoutQueue.dispose();
       });
 
-      test('real-time collaboration scenario', () async {
+      testVirtual('real-time collaboration scenario', () async {
         // Simulate collaborative editing with multiple users
         final serverUpdates = <String>[];
         final localUpdates = <String>[];

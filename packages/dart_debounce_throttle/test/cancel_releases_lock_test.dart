@@ -1,6 +1,8 @@
 import 'package:dart_debounce_throttle/dart_debounce_throttle.dart';
 import 'package:test/test.dart';
 
+import 'support/virtual_time.dart';
+
 void main() {
   const long = Duration(minutes: 1);
 
@@ -35,7 +37,7 @@ void main() {
       expect(calls, 2);
     });
 
-    test('ThrottleDebouncer drops the pending trailing call on cancel()',
+    testVirtual('ThrottleDebouncer drops the pending trailing call on cancel()',
         () async {
       final limiter = ThrottleDebouncer(
         duration: const Duration(milliseconds: 20),

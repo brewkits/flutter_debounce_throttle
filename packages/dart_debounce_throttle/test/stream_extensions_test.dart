@@ -3,9 +3,11 @@ import 'dart:async';
 import 'package:dart_debounce_throttle/dart_debounce_throttle.dart';
 import 'package:test/test.dart';
 
+import 'support/virtual_time.dart';
+
 void main() {
   group('Stream Extensions', () {
-    test('debounce should delay stream events', () async {
+    testVirtual('debounce should delay stream events', () async {
       final controller = StreamController<int>();
       final results = <int>[];
 
@@ -23,11 +25,11 @@ void main() {
 
       expect(results, [3]);
 
-      await subscription.cancel();
-      await controller.close();
+      unawaited(subscription.cancel());
+      unawaited(controller.close());
     });
 
-    test('throttle should emit first event immediately', () async {
+    testVirtual('throttle should emit first event immediately', () async {
       final controller = StreamController<int>();
       final results = <int>[];
 
@@ -48,11 +50,11 @@ void main() {
 
       expect(results, [1, 4]);
 
-      await subscription.cancel();
-      await controller.close();
+      unawaited(subscription.cancel());
+      unawaited(controller.close());
     });
 
-    test('debounce should handle broadcast streams', () async {
+    testVirtual('debounce should handle broadcast streams', () async {
       final controller = StreamController<int>.broadcast();
       final results1 = <int>[];
       final results2 = <int>[];
@@ -72,12 +74,12 @@ void main() {
       expect(results1, [2]);
       expect(results2, [2]);
 
-      await subscription1.cancel();
-      await subscription2.cancel();
-      await controller.close();
+      unawaited(subscription1.cancel());
+      unawaited(subscription2.cancel());
+      unawaited(controller.close());
     });
 
-    test('throttle should handle broadcast streams', () async {
+    testVirtual('throttle should handle broadcast streams', () async {
       final controller = StreamController<int>.broadcast();
       final results1 = <int>[];
       final results2 = <int>[];
@@ -100,9 +102,9 @@ void main() {
       expect(results1, [1, 3]);
       expect(results2, [1, 3]);
 
-      await subscription1.cancel();
-      await subscription2.cancel();
-      await controller.close();
+      unawaited(subscription1.cancel());
+      unawaited(subscription2.cancel());
+      unawaited(controller.close());
     });
   });
 }

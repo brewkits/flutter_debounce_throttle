@@ -1,15 +1,17 @@
-import 'package:flutter_test/flutter_test.dart';
-import 'package:flutter_debounce_throttle/flutter_debounce_throttle.dart';
+import 'package:test/test.dart';
+import 'package:dart_debounce_throttle/dart_debounce_throttle.dart';
+
+import 'support/virtual_time.dart';
 
 void main() {
   group('AsyncThrottler', () {
-    late AsyncThrottler throttler;
+    var throttler = AsyncThrottler();
 
     tearDown(() {
       throttler.dispose();
     });
 
-    test('executes first call immediately', () async {
+    testVirtual('executes first call immediately', () async {
       throttler = AsyncThrottler(maxDuration: const Duration(seconds: 5));
       int callCount = 0;
 
@@ -21,7 +23,7 @@ void main() {
       expect(callCount, 1);
     });
 
-    test('blocks subsequent calls while locked', () async {
+    testVirtual('blocks subsequent calls while locked', () async {
       throttler = AsyncThrottler(maxDuration: const Duration(seconds: 5));
       int callCount = 0;
 
@@ -41,7 +43,7 @@ void main() {
       expect(callCount, 1); // Only first executed
     });
 
-    test('isLocked returns correct state', () async {
+    testVirtual('isLocked returns correct state', () async {
       throttler = AsyncThrottler(maxDuration: const Duration(seconds: 5));
 
       expect(throttler.isLocked, false);
@@ -56,7 +58,7 @@ void main() {
       expect(throttler.isLocked, false);
     });
 
-    test('unlocks after async operation completes', () async {
+    testVirtual('unlocks after async operation completes', () async {
       throttler = AsyncThrottler(maxDuration: const Duration(seconds: 5));
       int callCount = 0;
 
@@ -73,7 +75,7 @@ void main() {
       expect(callCount, 2);
     });
 
-    test('timeout unlocks after maxDuration', () async {
+    testVirtual('timeout unlocks after maxDuration', () async {
       throttler = AsyncThrottler(maxDuration: const Duration(milliseconds: 50));
 
       // Start a long-running operation
@@ -88,7 +90,7 @@ void main() {
       expect(throttler.isLocked, false);
     });
 
-    test('reset() unlocks immediately', () async {
+    testVirtual('reset() unlocks immediately', () async {
       throttler = AsyncThrottler(maxDuration: const Duration(seconds: 5));
 
       throttler.call(() async {
@@ -140,7 +142,7 @@ void main() {
       await throttler.call(() async {});
     });
 
-    test('wrap returns VoidCallback', () async {
+    testVirtual('wrap returns VoidCallback', () async {
       throttler = AsyncThrottler(maxDuration: const Duration(seconds: 5));
       int callCount = 0;
 
@@ -156,7 +158,7 @@ void main() {
       expect(callCount, 1);
     });
 
-    test('onMetrics callback is called', () async {
+    testVirtual('onMetrics callback is called', () async {
       Duration? metricsDuration;
       bool? metricsExecuted;
 

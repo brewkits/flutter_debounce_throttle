@@ -2,6 +2,8 @@ import 'package:flutter_debounce_throttle_riverpod/flutter_debounce_throttle_riv
 import 'package:riverpod/riverpod.dart';
 import 'package:test/test.dart';
 
+import 'support/virtual_time.dart';
+
 /// Mirrors the pattern shown in the README. Riverpod keeps the notifier
 /// instance across rebuilds, so the field must be reassignable.
 class _SearchNotifier extends Notifier<int> {
@@ -23,7 +25,7 @@ class _SearchNotifier extends Notifier<int> {
 final _provider = NotifierProvider<_SearchNotifier, int>(_SearchNotifier.new);
 
 void main() {
-  test('documented notifier survives a rebuild and gets a fresh limiter',
+  testVirtual('documented notifier survives a rebuild and gets a fresh limiter',
       () async {
     final container = ProviderContainer();
     addTearDown(container.dispose);
@@ -41,7 +43,7 @@ void main() {
     expect(log, ['fresh']);
   });
 
-  test('a new duration for an existing ID is applied', () async {
+  testVirtual('a new duration for an existing ID is applied', () async {
     final limiter = EventLimiterController.standalone();
     addTearDown(limiter.dispose);
     var calls = 0;
