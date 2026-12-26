@@ -203,16 +203,19 @@ class Throttler extends CallbackController {
   /// Reset throttle state, allowing immediate execution.
   void reset() {
     cancel();
-    _isThrottled = false;
     debugLog('Throttle reset');
+  }
+
+  /// Cancels the cooldown and unlocks the throttler.
+  ///
+  /// The cooldown timer is the only thing that clears the lock, so cancelling
+  /// it without unlocking would block every later call.
+  @override
+  void cancel() {
+    super.cancel();
+    _isThrottled = false;
   }
 
   /// Whether throttle is currently active (blocking calls).
   bool get isThrottled => _isThrottled;
-
-  @override
-  void dispose() {
-    super.dispose();
-    _isThrottled = false;
-  }
 }

@@ -121,13 +121,14 @@ class _PaymentButtonState extends State<PaymentButton> {
 
 **flutter_debounce_throttle**:
 ```dart
-// One widget, zero boilerplate
-ThrottledInkWell(
-  duration: 2.seconds,
-  onTap: () async => await processPayment(),
-  child: Text('Pay \$99'),
+// Locked until processPayment() completes, with a loading flag
+AsyncThrottledCallbackBuilder(
+  onPressed: () => processPayment(),
+  builder: (context, pay, isLoading) => ElevatedButton(
+    onPressed: isLoading ? null : pay,
+    child: Text(isLoading ? 'Processing...' : 'Pay \$99'),
+  ),
 )
-// Auto-shows loading, auto-disables during processing
 ```
 
 ### Migration Guide

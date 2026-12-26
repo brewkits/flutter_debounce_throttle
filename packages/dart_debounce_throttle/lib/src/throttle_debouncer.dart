@@ -75,22 +75,17 @@ class ThrottleDebouncer {
   }
 
   /// Reset state, allowing immediate execution.
-  void reset() {
-    cancel();
-    _isThrottled = false;
-    _pendingCallback = null;
-  }
+  void reset() => cancel();
 
+  /// Drops the pending trailing call and unlocks the limiter.
   void cancel() {
     _timer?.cancel();
     _timer = null;
-  }
-
-  void dispose() {
-    cancel();
     _isThrottled = false;
     _pendingCallback = null;
   }
+
+  void dispose() => cancel();
 
   bool get isPending => _timer?.isActive ?? false;
 }

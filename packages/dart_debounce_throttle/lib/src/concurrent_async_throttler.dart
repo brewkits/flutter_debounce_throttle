@@ -74,6 +74,10 @@ class ConcurrentAsyncThrottler {
   Future<void> Function()? _latestCall;
   Completer<ThrottlerResult>? _latestCallCompleter;
   bool _isProcessingQueue = false;
+
+  // Bumped by reset()/dispose() so a queue loop that is still awaiting an old
+  // item stops instead of competing with the loop started afterwards.
+  int _queueGeneration = 0;
   int _latestCallId = 0;
   CancellationToken? _replaceToken;
 
@@ -200,22 +204,32 @@ class ConcurrentAsyncThrottler {
     if (_isProcessingQueue || _queue.isEmpty) return;
 
     _isProcessingQueue = true;
+    final generation = _queueGeneration;
     _throttler.debugLog('Started queue processing');
 
-    while (_queue.isNotEmpty) {
+    while (generation == _queueGeneration && _queue.isNotEmpty) {
       final queuedCall = _queue.removeFirst();
       _throttler
           .debugLog('Processing queued item (${_queue.length} remaining)');
 
+      var ran = false;
       try {
-        await _throttler.call(queuedCall.callback);
-        queuedCall.completer.complete(ThrottlerResult.executed());
+        await _throttler.call(() {
+          ran = true;
+          return queuedCall.callback();
+        });
+        queuedCall.completer.complete(
+          ran ? ThrottlerResult.executed() : ThrottlerResult.dropped(),
+        );
       } catch (e, stack) {
         _throttler.debugLog('Queue processing error: $e');
         queuedCall.completer.completeError(e, stack);
         // Continue processing queue even if one item fails.
       }
     }
+
+    // After a reset the flag belongs to the newer loop.
+    if (generation != _queueGeneration) return;
 
     _isProcessingQueue = false;
     _throttler.debugLog('Queue processing complete');
@@ -283,17 +297,24 @@ class ConcurrentAsyncThrottler {
       await _throttler.call(callback);
       return ThrottlerResult.executed();
     } finally {
-      if (_latestCall != null) {
-        final pendingCall = _latestCall!;
-        final pendingCompleter = _latestCallCompleter;
-        _latestCall = null;
-        _latestCallCompleter = null;
-        _throttler.debugLog('Executing pending latest call');
-        // Recursive call — handles any new "latest" that arrived during execution.
-        final result = await _keepLatestCall(pendingCall);
-        pendingCompleter?.complete(result);
-      }
+      _startPendingLatestCall();
     }
+  }
+
+  /// Starts the saved call, if any, and settles its own future.
+  ///
+  /// Not awaited by the finished call: each caller must only see the outcome of
+  /// the operation it submitted.
+  void _startPendingLatestCall() {
+    final pendingCall = _latestCall;
+    final pendingCompleter = _latestCallCompleter;
+    if (pendingCall == null || pendingCompleter == null) return;
+
+    _latestCall = null;
+    _latestCallCompleter = null;
+    _throttler.debugLog('Executing pending latest call');
+    // Handles any new "latest" that arrives during execution.
+    pendingCompleter.complete(_keepLatestCall(pendingCall));
   }
 
   /// Wraps callback for fire-and-forget builders (e.g. button `onTap`).
@@ -347,6 +368,7 @@ class ConcurrentAsyncThrottler {
     _latestCallCompleter = null;
     _latestCall = null;
     _isProcessingQueue = false;
+    _queueGeneration++;
     _latestCallId++;
     _replaceToken?.cancel();
     _replaceToken = null;
@@ -364,6 +386,7 @@ class ConcurrentAsyncThrottler {
     _latestCallCompleter = null;
     _latestCall = null;
     _isProcessingQueue = false;
+    _queueGeneration++;
     _replaceToken?.cancel();
     _replaceToken = null;
   }

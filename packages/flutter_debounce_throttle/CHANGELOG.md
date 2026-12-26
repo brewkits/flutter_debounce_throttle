@@ -1,3 +1,17 @@
+## Unreleased
+
+### Fixed
+- `ThrottledGestureDetector`: each gesture is now allowed or blocked as a whole. `onTap` fires when `onTapDown` is also set, and `onLongPressEnd` is always paired with `onLongPressStart`.
+- `ThrottledGestureDetector`: changing `discreteDuration` or `continuousDuration` no longer throws `LateInitializationError`.
+- `ConcurrentAsyncThrottledBuilder`: `onSuccess` is no longer called for dropped calls.
+- `EventLimiterMixin.cancel(id)` unlocks throttled IDs instead of blocking them forever.
+
+### Changed
+- `ThrottledGestureDetector`: the throttle window now starts when a gesture completes, a cancelled gesture does not start one, and each gesture kind has its own window.
+
+### Documentation
+- Payment examples use `AsyncThrottledCallbackBuilder`, because `ThrottledInkWell` does not wait for async work.
+
 ## 2.4.6
 
 ### 🚀 New: Honest API — No Silent Failures

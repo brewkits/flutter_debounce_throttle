@@ -58,8 +58,23 @@ result.when(
 ### 1. Anti-spam button (1 line)
 
 ```dart
-ThrottledInkWell(onTap: () => processPayment(), child: const Text('Pay $99'))
+ThrottledInkWell(onTap: () => openDetails(), child: const Text('Details'))
 ```
+
+`ThrottledInkWell` blocks for a fixed time (500ms by default) and does not wait for async work. For payments and other requests, lock until the request finishes:
+
+```dart
+AsyncThrottledCallbackBuilder(
+  onPressed: () => processPayment(),
+  onError: (error, stackTrace) => showError(error),
+  builder: (context, pay, isLoading) => ElevatedButton(
+    onPressed: isLoading ? null : pay,
+    child: isLoading ? const CircularProgressIndicator() : const Text('Pay'),
+  ),
+)
+```
+
+Client-side locking is not enough on its own for payments: also send an idempotency key so the server can reject duplicates.
 
 ### 2. Debounced search
 

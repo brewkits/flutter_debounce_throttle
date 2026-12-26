@@ -224,10 +224,13 @@ class Debouncer extends CallbackController {
     onMetrics?.call(Duration.zero, false);
   }
 
+  /// Cancels the pending call and closes the debounce window, so the next call
+  /// is treated as the first one (and fires the leading edge if enabled).
   @override
-  void dispose() {
-    super.dispose();
+  void cancel() {
+    super.cancel();
     _lastCallTime = null;
+    _leadingExecutedAt = null;
     _isInDebounceWindow = false;
     _pendingCallback = null;
   }
