@@ -13,11 +13,15 @@ import 'package:riverpod/riverpod.dart';
 ///
 /// ---
 ///
+/// In a notifier, declare the field `late`, **not** `late final`: Riverpod keeps
+/// the notifier instance and runs `build()` again on every rebuild, so a
+/// `late final` field throws a `LateInitializationError` the second time.
+///
 /// ### Notifier (code-gen or manual)
 /// ```dart
 /// @riverpod
 /// class SearchNotifier extends _$SearchNotifier {
-///   late final EventLimiterController _limiter;
+///   late EventLimiterController _limiter;
 ///
 ///   @override
 ///   SearchState build() {
@@ -38,7 +42,7 @@ import 'package:riverpod/riverpod.dart';
 /// ```dart
 /// @riverpod
 /// class OrderNotifier extends _$OrderNotifier {
-///   late final EventLimiterController _limiter;
+///   late EventLimiterController _limiter;
 ///
 ///   @override
 ///   Future<Order?> build() async {

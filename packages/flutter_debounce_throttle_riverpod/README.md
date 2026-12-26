@@ -44,7 +44,8 @@ dependencies:
 ```dart
 @riverpod
 class SearchNotifier extends _$SearchNotifier {
-  late final EventLimiterController _limiter;
+  // Not `late final`: build() runs again on every rebuild.
+  late EventLimiterController _limiter;
 
   @override
   SearchState build() {

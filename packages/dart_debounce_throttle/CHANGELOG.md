@@ -1,3 +1,11 @@
+## Unreleased
+
+### Fixed
+- `Throttler.cancel()` and `ThrottleDebouncer.cancel()` no longer leave the limiter locked forever. `ThrottleDebouncer.cancel()` also drops the pending trailing call.
+- `Debouncer.cancel()` closes the debounce window, so `leading: true` fires again on the next call.
+- `ConcurrentAsyncThrottler` (`enqueue`): calls made after `reset()` are no longer skipped while being reported as `executed`.
+- `ConcurrentAsyncThrottler` (`keepLatest`): an error in the pending call now rejects that call's own future. Previously it never completed and the error went to the earlier caller. The earlier call's future also no longer waits for the pending call.
+
 ## 2.4.6
 
 ### 🚀 New: Honest API — No Silent Failures

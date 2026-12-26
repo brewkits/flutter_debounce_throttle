@@ -692,7 +692,7 @@ class _ConcurrentAsyncThrottledBuilderState
     }
 
     try {
-      await _throttler.call(() async {
+      final result = await _throttler.call(() async {
         await widget.onPressed!();
       });
 
@@ -702,7 +702,8 @@ class _ConcurrentAsyncThrottledBuilderState
           _pendingCount = _throttler.pendingCount;
         });
       }
-      widget.onSuccess?.call();
+      // A dropped call never ran, so it must not be reported as a success.
+      if (result.isExecuted) widget.onSuccess?.call();
     } catch (error, stackTrace) {
       if (mounted) {
         setState(() {
@@ -765,6 +766,10 @@ class _DebouncedCallbackState extends State<DebouncedCallback> {
 }
 
 /// Throttled tap with ripple effect.
+///
+/// Blocks for a fixed [duration] and does not wait for async work: a request
+/// slower than [duration] can be started twice. For payments, form submission
+/// and other requests use [AsyncThrottledCallbackBuilder] instead.
 ///
 /// **Example:**
 /// ```dart

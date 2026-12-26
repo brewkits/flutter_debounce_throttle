@@ -5,7 +5,7 @@
 ///
 /// ```dart
 /// class SearchNotifier extends Notifier<SearchState> {
-///   late final EventLimiterController _limiter;
+///   late EventLimiterController _limiter;
 ///
 ///   @override
 ///   SearchState build() {
