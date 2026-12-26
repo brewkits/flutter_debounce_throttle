@@ -27,7 +27,7 @@
 
 ```yaml
 dependencies:
-  flutter_debounce_throttle: ^2.4.6
+  flutter_debounce_throttle: ^2.4.7
 ```
 
 Companion packages in the same monorepo:

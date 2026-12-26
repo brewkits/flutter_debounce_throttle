@@ -32,7 +32,7 @@ A `Timer` in a `Notifier` has to be cancelled when the provider is disposed or r
 
 ```yaml
 dependencies:
-  flutter_debounce_throttle_riverpod: ^1.0.2
+  flutter_debounce_throttle_riverpod: ^1.0.3
 ```
 
 ---

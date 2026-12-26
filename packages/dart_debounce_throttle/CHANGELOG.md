@@ -1,4 +1,4 @@
-## Unreleased
+## 2.4.7
 
 ### Fixed
 - `Debouncer`: a call made from inside its own trailing callback is no longer lost.

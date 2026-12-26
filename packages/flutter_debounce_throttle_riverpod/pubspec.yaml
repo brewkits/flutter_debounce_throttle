@@ -1,6 +1,6 @@
 name: flutter_debounce_throttle_riverpod
 description: Riverpod integration for flutter_debounce_throttle. EventLimiterController auto-disposes with Ref lifecycle. Zero boilerplate.
-version: 1.0.2
+version: 1.0.3
 homepage: https://github.com/brewkits/flutter_debounce_throttle
 repository: https://github.com/brewkits/flutter_debounce_throttle
 issue_tracker: https://github.com/brewkits/flutter_debounce_throttle/issues
@@ -17,7 +17,7 @@ environment:
 
 dependencies:
   riverpod: ">=2.6.0 <4.0.0"
-  dart_debounce_throttle: ^2.4.6
+  dart_debounce_throttle: ^2.4.7
   meta: ^1.16.0
 
 dev_dependencies:

@@ -1,4 +1,4 @@
-## Unreleased
+## 1.0.3
 
 ### Fixed
 - A new `duration` for an existing ID is applied.

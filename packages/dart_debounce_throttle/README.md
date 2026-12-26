@@ -20,7 +20,7 @@
 
 ```yaml
 dependencies:
-  dart_debounce_throttle: ^2.4.6
+  dart_debounce_throttle: ^2.4.7
 ```
 
 ---

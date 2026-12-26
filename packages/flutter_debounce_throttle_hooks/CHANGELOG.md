@@ -1,4 +1,4 @@
-## Unreleased
+## 2.4.7
 
 ### Fixed
 - `useThrottledValue` always ends on the latest value; it used to miss the last change of a burst.

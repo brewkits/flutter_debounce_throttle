@@ -1,4 +1,4 @@
-## Unreleased
+## 2.4.7
 
 ### Fixed
 - `ThrottledGestureDetector`: skipped pan, drag and scale updates are merged into the next one, so dragged items no longer lag behind the finger.
