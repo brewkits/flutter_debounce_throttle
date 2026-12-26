@@ -19,12 +19,14 @@
 
 ![Hooks Demo](https://raw.githubusercontent.com/brewkits/flutter_debounce_throttle/main/docs/images/demo_hooks_debounce.gif)
 
-All the power of [flutter_debounce_throttle](https://pub.dev/packages/flutter_debounce_throttle) — debounce, throttle, async cancellation, race condition control — with **automatic lifecycle management** the hooks way.
+[flutter_debounce_throttle](https://pub.dev/packages/flutter_debounce_throttle) for `flutter_hooks`: every limiter is disposed with the widget.
 
 ```dart
 class SearchWidget extends HookWidget {
+  const SearchWidget({super.key});
+
+  @override
   Widget build(BuildContext context) {
-    // ✅ One line. Auto-cleanup on unmount. Zero boilerplate.
     final debouncedSearch = useDebouncedCallback<String>(
       (text) => api.search(text),
       duration: 300.ms,
@@ -56,7 +58,7 @@ final debouncedSearch = useDebouncedCallback<String>(
   (text) => api.search(text),
   duration: 300.ms,
 );
-TextField(onChanged: debouncedSearch)
+TextField(onChanged: debouncedSearch);
 ```
 
 **Throttled Button:**
@@ -65,19 +67,19 @@ final throttledSubmit = useThrottledCallback(
   () => submitForm(),
   duration: 500.ms,
 );
-ElevatedButton(onPressed: throttledSubmit, child: Text('Submit'))
+ElevatedButton(onPressed: throttledSubmit, child: Text('Submit'));
 ```
 
 ---
 
 ## Quality Assurance
 
-| Guarantee | How |
-|-----------|-----|
-| **570+ tests** | Built on battle-tested core (100% verified) |
-| **Type-safe** | Full generic support for all 8 production-ready hooks |
-| **Memory-safe** | Automatic cleanup on unmount |
-| **Battle-tested** | Zero boilerplate, zero leaks |
+| Check | How |
+| :--- | :--- |
+| **Every change** | Formatting, static analysis, all tests and at least 95% line coverage per package, in [CI](https://github.com/brewkits/flutter_debounce_throttle/actions/workflows/ci.yml) |
+| **Supported versions** | CI also runs against the oldest supported Flutter and against Riverpod 2.6 and 3 |
+| **Clean-up** | Widget tests fail on leftover timers, stream subscriptions and leaked objects |
+| **Documentation** | The Dart samples in the guides are compiled in CI |
 
 ---
 

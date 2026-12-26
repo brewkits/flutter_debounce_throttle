@@ -76,9 +76,11 @@ void _reportStoreError(
 ///
 /// Handler rateLimitMiddleware(Handler handler) {
 ///   return (context) async {
-///     final ip = context.request.headers['x-forwarded-for'] ?? 'unknown';
+///     // Use something the client cannot make up. X-Forwarded-For can be
+///     // forged unless your own proxy sets it.
+///     final userId = context.read<User>().id;
 ///     final limiter = DistributedRateLimiter(
-///       key: 'ip:$ip',
+///       key: 'user:$userId',
 ///       store: redisStore,
 ///       maxTokens: 100,
 ///       refillRate: 10,
@@ -89,7 +91,7 @@ void _reportStoreError(
 ///       return Response(
 ///         statusCode: HttpStatus.tooManyRequests,
 ///         headers: {
-///           'Retry-After': limiter.timeUntilNextToken.inSeconds.toString(),
+///           'Retry-After': '${(await limiter.timeUntilNextToken).inSeconds + 1}',
 ///         },
 ///         body: 'Rate limit exceeded',
 ///       );

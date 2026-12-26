@@ -489,7 +489,7 @@ class _DebouncedQueryBuilderState<T> extends State<DebouncedQueryBuilder<T>> {
 }
 
 /// Alias for backward compatibility.
-@Deprecated('Use DebouncedQueryBuilder instead. Will be removed in v2.0.0')
+@Deprecated('Use DebouncedQueryBuilder instead. Will be removed in 3.0.0')
 typedef AsyncDebouncedCallbackBuilder<T> = DebouncedQueryBuilder<T>;
 
 /// Async callback wrapper. Locks until Future completes (for form submit).

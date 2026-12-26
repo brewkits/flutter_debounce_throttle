@@ -221,7 +221,7 @@ class AsyncDebouncer with EventLimiterLogging {
       (await callWithResult(action)).value;
 
   /// Alias for [call]. Prefer using `call()` or callable syntax.
-  @Deprecated('Use call() instead. Will be removed in v2.0.0')
+  @Deprecated('Use call() instead. Will be removed in 3.0.0')
   Future<T?> run<T>(Future<T> Function() action) => call(action);
 
   /// Executes async action with result wrapper to distinguish cancellation from null.

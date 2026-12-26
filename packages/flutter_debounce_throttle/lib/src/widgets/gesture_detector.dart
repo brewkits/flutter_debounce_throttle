@@ -42,7 +42,7 @@ class ThrottleDuration {
   ThrottleDuration._();
 }
 
-/// Throttled gesture detector with full GestureDetector API support.
+/// A [GestureDetector] whose callbacks are throttled.
 ///
 /// This widget wraps Flutter's [GestureDetector] and automatically throttles
 /// all gesture callbacks to prevent rapid-fire events and improve UX.
@@ -50,7 +50,7 @@ class ThrottleDuration {
 /// **Key features:**
 /// - Throttles discrete events (tap, long press, double tap) with configurable duration
 /// - Throttles continuous events (pan, scale, drag) at 60fps by default for smooth animations
-/// - Drop-in replacement for [GestureDetector] with identical API
+/// - Takes the same callbacks as [GestureDetector]
 /// - Automatic cleanup on dispose
 /// - Separate throttling for different event types
 /// - Skipped movement is merged into the next update, so deltas always add up
@@ -163,10 +163,10 @@ class ThrottledGestureDetector extends StatefulWidget {
   /// )
   /// ```
   ///
-  /// **Example - Device-adaptive:**
+  /// **Example - Match the display:**
   /// ```dart
-  /// final refreshRate = MediaQuery.of(context).devicePixelRatio >= 3.0 ? 120 : 60;
-  /// final duration = Duration(milliseconds: (1000 / refreshRate).round());
+  /// final hertz = View.of(context).display.refreshRate;
+  /// final duration = Duration(microseconds: (1000000 / hertz).round());
   /// ```
   ///
   /// Default: 16ms (~60fps) for smooth animations.

@@ -1,500 +1,161 @@
-# Frequently Asked Questions (FAQ)
+# Frequently asked questions
 
-## Table of Contents
-
-- [Can you cancel a running Future in Dart?](#can-you-cancel-a-running-future-in-dart)
-- [Why not just use a Semaphore?](#why-not-just-use-a-semaphore)
-- [How does Logical Cancellation work?](#how-does-logical-cancellation-work)
-- [What are Concurrency Modes?](#what-are-concurrency-modes)
-- [How does this prevent "setState() after dispose"?](#how-does-this-prevent-setstate-after-dispose)
-- [Performance: Does the old Future keep running?](#performance-does-the-old-future-keep-running)
+- [Which class should I use?](#which-class-should-i-use)
+- [Can a running Future be cancelled?](#can-a-running-future-be-cancelled)
+- [Does this prevent "setState() called after dispose()"?](#does-this-prevent-setstate-called-after-dispose)
+- [What do I have to dispose?](#what-do-i-have-to-dispose)
+- [What does maxDuration do?](#what-does-maxduration-do)
+- [How do I protect a payment button?](#how-do-i-protect-a-payment-button)
+- [Why does call() return null?](#why-does-call-return-null)
+- [Why not use a semaphore?](#why-not-use-a-semaphore)
+- [How do I test code that uses this package?](#how-do-i-test-code-that-uses-this-package)
 
 ---
 
-## Can you cancel a running Future in Dart?
+## Which class should I use?
 
-**Short answer:** No, you can't forcefully "kill" a Future once it has started executing in Dart.
+| Situation | Use |
+| :--- | :--- |
+| Search box that calls an API | `DebouncedQueryBuilder`, or `AsyncDebouncer` outside widgets |
+| Button that starts a request (submit, pay) | `AsyncThrottledCallbackBuilder` |
+| Button that only opens a page | `ThrottledInkWell` |
+| Validate a field while typing | `Debouncer` |
+| Auto-save: never two saves at once, last state wins | `ConcurrentAsyncThrottler` with `keepLatest` |
+| Send messages one by one, in order | `ConcurrentAsyncThrottler` with `enqueue` |
+| Switching tabs or filters: only the newest request counts | `ConcurrentAsyncThrottler` with `replace` |
+| Scroll or pointer events | `HighFrequencyThrottler` |
+| Many small writes, one batch | `BatchThrottler` |
+| At most N calls per second, bursts allowed | `RateLimiter` |
 
-**How this library handles it:**
+## Can a running Future be cancelled?
 
-This library uses **Logical Cancellation** instead of physical cancellation. Here's how:
-
-### 1. Internal Version Tracking (AsyncDebouncer)
-
-Every async call gets a unique internal ID:
+No. Dart cannot stop a `Future` that has started. The package makes sure that an outdated **result** is not used: the old call completes as cancelled and only the newest one delivers a value.
 
 ```dart
 final debouncer = AsyncDebouncer(duration: 300.ms);
 
-// Call 1 - ID: 1
-debouncer.call(() async => await api.search('a'));
-
-// Call 2 - ID: 2 (Call 1 is now obsolete)
-debouncer.call(() async => await api.search('ab'));
-
-// When Call 1 finishes, library checks:
-// if (currentID != 1) return null;  // Discarded!
+final result = await debouncer.callWithResult(() => api.search(query));
+if (result.isSuccess) showUsers(result.value);
 ```
 
-**Result:** Call 1 completes but returns `null`. Your UI only receives data from Call 2.
+The code inside the action still runs to its end. So keep side effects **after** the `await` on the limiter, as above, and not inside the action.
 
-### 2. Concurrency Modes (Replace Strategy)
-
-In `ConcurrentAsyncThrottler` with `mode: replace`:
-
-```dart
-final controller = ConcurrentAsyncThrottler(mode: ConcurrencyMode.replace);
-
-// Task 1 starts running
-controller(() async {
-  await Future.delayed(Duration(seconds: 2));
-  return 'Old Data';
-});
-
-// Task 2 immediately marks Task 1 as obsolete
-controller(() async {
-  await Future.delayed(Duration(seconds: 1));
-  return 'New Data';
-});
-
-// Task 1 completes later, but UI never sees 'Old Data'
-```
-
-**Result:** Task 1 runs to completion in the background, but its result is discarded. The caller immediately gets a "cancelled" status.
-
-### 3. Lifecycle Safety (Flutter)
-
-Even if a Future completes, the library checks Widget lifecycle:
-
-```dart
-class _MyWidgetState extends State<MyWidget> {
-  final debouncer = AsyncDebouncer(duration: 300.ms);
-
-  void search() {
-    debouncer.call(() async {
-      final results = await api.search(query);
-      // ⚠️ Widget might be disposed by now
-      setState(() => _results = results);  // Would crash!
-    });
-  }
-
-  @override
-  void dispose() {
-    debouncer.dispose();  // Aborts all pending callbacks
-    super.dispose();
-  }
-}
-```
-
-**Result:** If the widget is disposed while the Future is running, the callback is never executed. This eliminates the infamous **"setState() called after dispose()" crash**.
-
----
-
-## Why not just use a Semaphore?
-
-**Short answer:** A Semaphore controls **how many** tasks run. This library controls **when** and **which** tasks run.
-
-### Semaphore: Mutual Exclusion Only
-
-A semaphore ensures only N tasks run concurrently:
-
-```dart
-final semaphore = Semaphore(1);  // Only 1 at a time
-
-await semaphore.acquire();
-try {
-  await processTask();
-} finally {
-  semaphore.release();
-}
-```
-
-**Problem:** This doesn't handle:
-- ⏱️ **Timing** - "Wait 300ms after the last event"
-- 🔄 **Replacement** - "Cancel old task when new one arrives"
-- 📊 **Batching** - "Group 100 events → 1 operation"
-
-### This Library: Time-Aware Rate Limiting
-
-#### 1. Timing vs Mutual Exclusion
-
-**Debounce example (CLI stream processing):**
-
-```dart
-// Semaphore approach (doesn't work for debounce)
-final semaphore = Semaphore(1);
-stdin.listen((event) async {
-  await semaphore.acquire();
-  // ❌ How do you wait 300ms after the LAST event?
-  processEvent(event);
-  semaphore.release();
-});
-
-// This library (clean & correct)
-final debouncer = Debouncer(duration: 300.ms);
-stdin.listen((event) {
-  debouncer(() => processEvent(event));  // ✅ Auto-waits 300ms after last
-});
-```
-
-#### 2. Advanced Async Strategies
-
-**Replace Mode (ignore stale data):**
-
-```dart
-// With semaphore (waits for old task to finish)
-await semaphore.acquire();
-final data = await fetchData();  // Takes 2 seconds
-semaphore.release();
-// ❌ New request must wait, even if old data is obsolete
-
-// This library (immediate replacement)
-final controller = ConcurrentAsyncThrottler(mode: ConcurrencyMode.replace);
-controller(() async => await fetchData());  // ✅ Old task ignored
-```
-
-**KeepLatest Mode (process first + last only):**
-
-```dart
-// High-frequency data stream
-// Want: Process first item, skip middle items, process last item
-
-// With semaphore: Processes EVERYTHING sequentially ❌
-stream.listen((data) async {
-  await semaphore.acquire();
-  await process(data);
-  semaphore.release();
-});
-
-// This library: Smart queue management ✅
-final controller = ConcurrentAsyncThrottler(mode: ConcurrencyMode.keepLatest);
-stream.listen((data) {
-  controller(() async => await process(data));
-  // First: Executes immediately
-  // Middle: Dropped
-  // Last: Queued and executes after first completes
-});
-```
-
-#### 3. Resource Safety (Memory Leaks)
-
-**Manual Timer + Semaphore (error-prone):**
-
-```dart
-Timer? _timer;
-final semaphore = Semaphore(1);
-
-void debounce(VoidCallback action) {
-  _timer?.cancel();  // ⚠️ Easy to forget
-  _timer = Timer(Duration(milliseconds: 300), () async {
-    await semaphore.acquire();
-    try {
-      action();
-    } finally {
-      semaphore.release();  // ⚠️ Must be in finally
-    }
-  });
-}
-
-// If you forget to cancel _timer on dispose → MEMORY LEAK
-```
-
-**This library (automatic cleanup):**
-
-```dart
-final debouncer = Debouncer(duration: 300.ms);
-debouncer(() => action());  // ✅ Auto-manages Timer
-
-// Cleanup is automatic
-debouncer.dispose();  // All timers and resources released
-```
-
-### Summary: Semaphore vs This Library
-
-| Feature | Semaphore | This Library |
-|---------|-----------|--------------|
-| **Concurrency Control** | ✅ How many | ✅ How many + **When** + **Which** |
-| **Time-based Limiting** | ❌ | ✅ Debounce, Throttle |
-| **Stale Data Handling** | ❌ Waits for old | ✅ Replace mode |
-| **Batching** | ❌ Manual | ✅ Built-in |
-| **Resource Cleanup** | ⚠️ Manual | ✅ Automatic |
-| **Widget Lifecycle** | ❌ | ✅ Auto-dispose |
-| **Lines of Code** | ~20-50 lines | **1 line** |
-
-**You can definitely build this manually with semaphores + timers + try/finally blocks**, but this library provides:
-
-- ✅ **140+ tests** covering edge cases
-- ✅ **Type-safe API** with generics
-- ✅ **Zero boilerplate** - focus on business logic
-- ✅ **Production-tested** - used in real apps
-
----
-
-## How does Logical Cancellation work?
-
-Under the hood, the library uses **Version Tracking** to ensure data integrity:
-
-### AsyncDebouncer Implementation (Simplified)
-
-```dart
-class AsyncDebouncer<T> {
-  int _requestId = 0;
-  Timer? _timer;
-
-  Future<T?> call(Future<T> Function() action) {
-    final currentId = ++_requestId;  // Increment version
-
-    _timer?.cancel();
-    _timer = Timer(duration, () async {
-      final result = await action();
-
-      // Check if this is still the latest request
-      if (_requestId == currentId) {
-        return result;  // ✅ Latest - use it
-      } else {
-        return null;     // ❌ Obsolete - discard
-      }
-    });
-  }
-}
-```
-
-### Key Insight
-
-The Future **still runs** to completion, but:
-- ✅ We track which version is "current"
-- ✅ Old results are discarded before they affect state
-- ✅ UI always reflects the **latest user intent**, not the last API response to arrive
-
-This is called **Optimistic Cancellation** - we don't stop the work, but we neutralize the side effects.
-
----
-
-## What are Concurrency Modes?
-
-When async tasks overlap, you need a strategy. This library provides 4 built-in strategies:
-
-### 1. `drop` (Default for Throttle)
-
-**Behavior:** If busy, ignore new tasks entirely.
-
-```dart
-final throttler = ConcurrentAsyncThrottler(mode: ConcurrencyMode.drop);
-
-throttler(() async => await api.call());  // ✅ Executes
-throttler(() async => await api.call());  // ❌ Dropped (busy)
-```
-
-**Use case:** Payment buttons, file uploads (prevent duplicates)
-
-### 2. `replace` (Perfect for Search)
-
-**Behavior:** New task immediately marks old task as obsolete.
+For long work that can stop early, use a token:
 
 ```dart
 final throttler = ConcurrentAsyncThrottler(mode: ConcurrencyMode.replace);
 
-throttler(() async => await search('a'));   // Started
-throttler(() async => await search('ab'));  // First task cancelled, this runs
+throttler.callWithToken((token) async {
+  for (final file in files) {
+    if (token.isCancelled) return; // a newer call took over
+    await upload(file);
+  }
+});
 ```
 
-**Use case:** Search autocomplete, switching tabs, real-time filters
+To really abort a network request, use your HTTP client's own cancellation as well.
 
-### 3. `enqueue` (Queue)
+## Does this prevent "setState() called after dispose()"?
 
-**Behavior:** Tasks wait in line for their turn.
+The widgets do: they check `mounted` before they update and before they call `onResult`.
 
-```dart
-final throttler = ConcurrentAsyncThrottler(mode: ConcurrencyMode.enqueue);
-
-throttler(() async => await send('msg1'));  // ✅ Runs now
-throttler(() async => await send('msg2'));  // Queued, runs after msg1
-throttler(() async => await send('msg3'));  // Queued, runs after msg2
-```
-
-**Use case:** Chat messages, ordered operations, webhook handling
-
-### 4. `keepLatest` (Current + Last Only)
-
-**Behavior:** Only keep current running task + one latest queued task.
+A limiter that you use directly cannot know about your widget. `dispose()` stops calls that are still waiting, but an action that is already running continues, and a `setState` inside it would fail. Put the update after the `await`:
 
 ```dart
-final throttler = ConcurrentAsyncThrottler(mode: ConcurrencyMode.keepLatest);
+class _SearchPageState extends State<SearchPage> {
+  final _debouncer = AsyncDebouncer(duration: const Duration(milliseconds: 300));
+  List<User> _users = [];
 
-throttler(() async => await sync('v1'));  // ✅ Runs now
-throttler(() async => await sync('v2'));  // Queued
-throttler(() async => await sync('v3'));  // Replaces v2 in queue
-
-// Result: v1 completes, v2 dropped, v3 runs
-```
-
-**Use case:** Auto-save, data sync (always save latest, but don't spam)
-
----
-
-## How does this prevent "setState() after dispose"?
-
-This is one of the most common Flutter crashes. Here's how we eliminate it:
-
-### The Problem
-
-```dart
-class _MyWidgetState extends State<MyWidget> {
-  void loadData() async {
-    final data = await api.fetch();
-    setState(() => _data = data);  // ☠️ CRASH if widget disposed!
+  Future<void> _search(String query) async {
+    final users = await _debouncer(() => api.search(query));
+    if (users == null || !mounted) return; // outdated, or the page is gone
+    setState(() => _users = users);
   }
 
   @override
   void dispose() {
+    _debouncer.dispose();
     super.dispose();
-    // Widget is gone, but Future is still running...
-  }
-}
-```
-
-### The Solution (Auto-Dispose)
-
-```dart
-class _MyWidgetState extends State<MyWidget> {
-  final debouncer = AsyncDebouncer(duration: 300.ms);
-
-  void loadData() {
-    debouncer(() async {
-      final data = await api.fetch();
-      setState(() => _data = data);  // ✅ Never crashes
-    });
   }
 
   @override
-  void dispose() {
-    debouncer.dispose();  // Cancels all pending operations
-    super.dispose();
-  }
+  Widget build(BuildContext context) => TextField(onChanged: _search);
 }
 ```
 
-**What happens internally:**
+## What do I have to dispose?
 
-1. `dispose()` sets an internal flag: `_disposed = true`
-2. When Future completes, library checks: `if (_disposed) return;`
-3. Callback is never executed → No crash
+| You use | Clean-up |
+| :--- | :--- |
+| Widgets, hooks, `ref.eventLimiter()` | Automatic |
+| `Debouncer`, `Throttler` and the other classes | Call `dispose()` |
+| `EventLimiterMixin` | Call `cancelAll()` in your own `dispose()`, `close()` or `onClose()` |
 
-### Even Easier: Widget Builders
+With changing IDs in the mixin (`'like_$postId'`), limiters that were not used for 10 minutes are removed once there are more than 100. Change this with `DebounceThrottleConfig.init`, or call `remove(id)` yourself.
+
+## What does maxDuration do?
+
+It limits how long an async limiter stays locked if the action never finishes. The action itself is **not** stopped, so after the limit a second one can run next to the first.
+
+- `AsyncThrottler` and `AsyncThrottledBuilder` unlock after 15 seconds by default.
+- `AsyncThrottledCallbackBuilder` stays locked until the action ends, unless you set `maxDuration`.
+- `ConcurrentAsyncThrottler` with `enqueue` or `keepLatest` starts the next call after an explicit `maxDuration`. Without one, calls never overlap.
+
+If two runs must never overlap, put a timeout on the request itself, so that the action really ends.
+
+## How do I protect a payment button?
 
 ```dart
-AsyncDebouncedCallbackBuilder<String>(
-  duration: 300.ms,
-  onChanged: (query) async => await api.search(query),
-  onSuccess: (results) => setState(() => _results = results),
-  builder: (context, callback, isLoading) => TextField(
-    onChanged: callback,
+AsyncThrottledCallbackBuilder(
+  onPressed: () => processPayment(),
+  onError: (error, stackTrace) => showError(error),
+  builder: (context, pay, isLoading) => ElevatedButton(
+    onPressed: isLoading ? null : pay,
+    child: Text(isLoading ? 'Processing...' : 'Pay'),
   ),
 )
-// ✅ Auto-dispose on unmount
-// ✅ mounted check built-in
-// ✅ Zero boilerplate
 ```
 
----
+Do not use `ThrottledInkWell` for this: it blocks for a fixed time and does not wait for the request. And always send an idempotency key to the server. The app can be restarted or the network can repeat a request, and no code in the app prevents that.
 
-## Performance: Does the old Future keep running?
+## Why does call() return null?
 
-**Yes, the Dart VM doesn't allow killing a Future.** But here's why it's not a problem:
-
-### 1. Network Requests
-
-When you "cancel" a search request:
+`AsyncDebouncer.call()` and `AsyncThrottler.call()` return `null` when the call was cancelled or dropped. If your action can also return `null`, use the variant that tells them apart:
 
 ```dart
-final debouncer = AsyncDebouncer(duration: 300.ms);
-debouncer(() async => await http.get('api.com/search?q=a'));
-debouncer(() async => await http.get('api.com/search?q=ab'));  // New request
-```
+final result = await asyncDebouncer.callWithResult(() => api.findUser(id));
 
-**What happens:**
-- ✅ First HTTP request **does complete** (Dart can't cancel it)
-- ✅ But the response is **discarded before parsing**
-- ✅ Your UI only receives data from the second request
-
-**Cost:** Network bandwidth used, but CPU/memory safe (no JSON parsing, no state update)
-
-### 2. Computation
-
-For CPU-bound tasks:
-
-```dart
-final debouncer = AsyncDebouncer(duration: 100.ms);
-debouncer(() async {
-  // This WILL run even if cancelled
-  final result = expensiveComputation();
-  return result;  // Result discarded if obsolete
-});
-```
-
-**Mitigation strategies:**
-
-1. **Use Isolates for heavy computation:**
-```dart
-final debouncer = AsyncDebouncer(duration: 100.ms);
-debouncer(() async {
-  final result = await compute(heavyTask, data);  // Runs in isolate
-  return result;
-});
-```
-
-2. **Check cancellation flag inside task:**
-```dart
-Future<List<int>> processLargeList(List<int> data) async {
-  final results = <int>[];
-  for (var i = 0; i < data.length; i++) {
-    if (_cancelled) return [];  // Early exit
-    results.add(process(data[i]));
-  }
-  return results;
-}
-```
-
-### 3. Database Operations
-
-For database writes:
-
-```dart
-final batcher = BatchThrottler(
-  duration: 1.seconds,
-  onBatchExecute: (actions) async {
-    final logs = actions.map((a) => a()).toList();
-    await db.insertBatch(logs);  // ✅ 100 calls → 1 write
-  },
+result.when(
+  onSuccess: (user) => showUser(user), // null: no such user
+  onCancelled: () {},                  // a newer call took over
 );
 ```
 
-**No wasted work** - batching reduces actual operations by 100x.
+## Why not use a semaphore?
 
-### Summary: Performance Impact
+A semaphore limits **how many** tasks run at once. Debounce and throttle decide **when** a task runs and **which** calls are skipped. `ConcurrencyMode.enqueue` is the closest match to a semaphore with one permit.
 
-| Scenario | Old Future Runs? | Performance Impact |
-|----------|------------------|-------------------|
-| **Network Request** | ✅ Yes | ⚠️ Bandwidth used, but JSON parsing/state update skipped |
-| **CPU Computation** | ✅ Yes | ⚠️ Use isolates for heavy tasks |
-| **Database Write** | N/A | ✅ Batching prevents operation entirely |
-| **UI Update** | ❌ No | ✅ Zero impact (callback not executed) |
+## How do I test code that uses this package?
 
-**Real-world impact:** Negligible. The cost of a completed-but-discarded HTTP request is **far less** than the cost of:
-- Parsing stale JSON
-- Updating state with old data
-- Re-rendering UI with wrong information
-- Debugging race conditions
+All delays use `Timer`, so virtual time works. In widget tests, `tester.pump(duration)` moves the clock. In plain Dart tests, use [`fake_async`](https://pub.dev/packages/fake_async):
+
+```dart no-check
+test('searches once after typing stops', () {
+  fakeAsync((async) {
+    var searches = 0;
+    final debouncer = Debouncer(duration: const Duration(milliseconds: 300));
+
+    debouncer(() => searches++);
+    debouncer(() => searches++);
+    async.elapse(const Duration(milliseconds: 300));
+
+    expect(searches, 1);
+  });
+});
+```
+
+`RateLimiter` and `HighFrequencyThrottler` read the real clock and do not follow virtual time.
 
 ---
 
-## Additional Resources
-
-- [API Reference](docs/API_REFERENCE.md)
-- [Best Practices](docs/BEST_PRACTICES.md)
-- [Migration Guide](MIGRATION_GUIDE.md)
-- [Examples](example/)
-
----
-
-**Have more questions?** [Open an issue](https://github.com/brewkits/flutter_debounce_throttle/issues)
+More: [API reference](docs/API_REFERENCE.md) · [Best practices](docs/BEST_PRACTICES.md) · [Migration guide](MIGRATION_GUIDE.md) · [Open an issue](https://github.com/brewkits/flutter_debounce_throttle/issues)

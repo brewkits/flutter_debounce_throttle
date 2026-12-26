@@ -204,6 +204,7 @@ class AtomicRedisRateLimiter {
 ///
 /// Handler rateLimitMiddleware(Handler handler) {
 ///   return (context) async {
+///     // Only trust this header if your own proxy sets it: clients can forge it.
 ///     final ip = context.request.headers['x-forwarded-for'] ?? 'unknown';
 ///
 ///     if (!await limiter.tryAcquire(

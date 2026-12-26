@@ -32,6 +32,7 @@ jobs:
       - run: melos bootstrap
       - run: melos run format
       - run: melos run analyze
+      - run: dart tool/check_doc_snippets.dart
       # Runs every test and fails below 95% line coverage.
       - run: |
           for package in dart_debounce_throttle flutter_debounce_throttle \
