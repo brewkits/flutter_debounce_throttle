@@ -1,6 +1,6 @@
 // Pure Dart - no Flutter dependencies.
 
-/// Result of a [ConcurrentAsyncThrottler] call.
+/// Result of an [AsyncThrottler] or [ConcurrentAsyncThrottler] call.
 ///
 /// Distinguishes between a callback that actually ran and one that was dropped
 /// (queue overflow, throttle lock, or cancellation via [CancellationException]).

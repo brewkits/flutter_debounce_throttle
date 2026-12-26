@@ -124,7 +124,7 @@ Do not use `ThrottledInkWell` for this: it blocks for a fixed time and does not 
 
 ## What does an async call return?
 
-Throttlers return a `ThrottlerResult`: executed or dropped. Debouncers return a `DebounceResult`: a value, or cancelled because a newer call replaced it. A `null` from your action is a value:
+Async throttlers return a `ThrottlerResult`: executed or dropped. Async debouncers return a `DebounceResult`: a value, or cancelled because a newer call replaced it. A `null` from your action is a value:
 
 ```dart
 final result = await asyncDebouncer(() => api.findUser(id));
@@ -140,7 +140,7 @@ result.when(
 - **Async calls:** the returned `Future` completes with the error.
 - **Everything else:** to `onError` if you pass it. If not, the error is uncaught, as in any other callback. Flutter reports it through `PlatformDispatcher.onError`, where crash reporting tools listen. A plain Dart program ends, unless it runs in `runZonedGuarded`.
 
-An error from a request that a newer one has replaced is dropped with its result.
+Two kinds of error are not reported: one thrown by your `onError` itself is only logged in debug mode, and one from a request that a newer one has replaced is dropped with its result.
 
 ## Why not use a semaphore?
 

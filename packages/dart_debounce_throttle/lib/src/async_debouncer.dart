@@ -73,7 +73,7 @@ class DebounceResult<T> {
   /// Returns `this` for chaining.
   ///
   /// ```dart
-  /// (await debouncer.call(() => fetchUser(id)))
+  /// (await debouncer(() => fetchUser(id)))
   ///   .whenSuccess((user) => _user = user)
   ///   .whenCancelled(() => _loading = false);
   /// ```
@@ -114,11 +114,11 @@ class DebounceResult<T> {
 /// - Real-time validation: Debounce + async server check
 ///
 /// **IMPORTANT:**
-/// - **Type Safety:** We strongly recommend using `call` to avoid null-ambiguity,
-///   as standard `call` returns `null` when a debounce is cancelled.
+/// - Check the [DebounceResult]: a cancelled call is not the same as an action
+///   that returned `null`.
 /// - Call `dispose()` to prevent memory leaks.
 ///
-/// **Example (Recommended Standard):**
+/// **Example:**
 /// ```dart
 /// final debouncer = AsyncDebouncer(
 ///   debugMode: true,

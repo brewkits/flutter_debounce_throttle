@@ -4,7 +4,7 @@
 
 **Stop double submits and outdated search results in Flutter.**
 
-*Debounce, throttle, async locking and rate limiting that tell you what happened to every call · Widgets, Hooks, Riverpod · Pure Dart core for servers*
+*Debounce, throttle, async locking and rate limiting where async calls report what happened · Widgets, Hooks, Riverpod · Pure Dart core for servers*
 
 [![pub.dev](https://img.shields.io/pub/v/flutter_debounce_throttle?style=flat-square&color=02569B&label=pub.dev)](https://pub.dev/packages/flutter_debounce_throttle)
 [![pub points](https://img.shields.io/pub/points/flutter_debounce_throttle?style=flat-square&color=0D9488&label=pub%20points)](https://pub.dev/packages/flutter_debounce_throttle/score)
@@ -37,7 +37,7 @@ Both show the loading state for you and clean up with the widget. See [Quick Sta
 
 ## The Honest API — Zero Silent Failures
 
-If a limiter only returns `void`, the caller cannot know that an action was dropped. Here every async call returns a `ThrottlerResult` or a `DebounceResult`, and `when` asks for both branches:
+If a limiter only returns `void`, the caller cannot know that an action was dropped. Here async throttlers return a `ThrottlerResult` and async debouncers a `DebounceResult`, and `when` asks for both branches:
 
 ```dart
 final throttler = ConcurrentAsyncThrottler();

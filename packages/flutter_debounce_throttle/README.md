@@ -39,7 +39,7 @@ Companion packages in the same monorepo:
 
 ## The Honest API — No Silent Failures
 
-If a limiter only returns `void`, the caller cannot know that an action was dropped. Here every async call returns a `ThrottlerResult` or a `DebounceResult`, and `when` asks for both branches:
+If a limiter only returns `void`, the caller cannot know that an action was dropped. Here async throttlers return a `ThrottlerResult` and async debouncers a `DebounceResult`, and `when` asks for both branches:
 
 ```dart
 final throttler = ConcurrentAsyncThrottler();
