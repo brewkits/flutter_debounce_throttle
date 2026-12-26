@@ -3,6 +3,10 @@ import 'package:flutter_test/flutter_test.dart';
 
 import '../support/virtual_time.dart';
 
+// Shorter than the TTL used below: automatic cleanup keeps limiters that are
+// still at work.
+const _short = Duration(milliseconds: 10);
+
 class TestController with EventLimiterMixin {
   void simulateSpam(int count) {
     for (var i = 0; i < count; i++) {
@@ -11,19 +15,6 @@ class TestController with EventLimiterMixin {
       });
     }
   }
-
-  int get limiterCount =>
-      testDebouncers.length +
-      testThrottlers.length +
-      testAsyncDebouncers.length +
-      testAsyncThrottlers.length;
-
-  // Expose timestamp maps for testing
-  int get timestampCount =>
-      testDebouncersLastUsed.length +
-      testThrottlersLastUsed.length +
-      testAsyncDebouncersLastUsed.length +
-      testAsyncThrottlersLastUsed.length;
 }
 
 void main() {
@@ -39,7 +30,7 @@ void main() {
       };
 
       controller.simulateSpam(100);
-      expect(controller.limiterCount, 100);
+      expect(controller.totalLimitersCount, 100);
 
       // 101st limiter should log a warning (no longer throws AssertionError).
       controller.debounce('trigger', () {});
@@ -66,7 +57,7 @@ void main() {
       }
 
       // Should have only 50 left, no warning on next debounce
-      expect(controller.limiterCount, 50);
+      expect(controller.totalLimitersCount, 50);
       expect(
         () => controller.debounce('new_item', () {}),
         returnsNormally,
@@ -84,7 +75,7 @@ void main() {
       controller.debounceAsync<void>('ad1', () async {});
       controller.throttleAsync('at1', () async {});
 
-      expect(controller.limiterCount, 4);
+      expect(controller.totalLimitersCount, 4);
 
       controller.cancelAll();
     });
@@ -93,10 +84,10 @@ void main() {
       final controller = TestController();
 
       controller.simulateSpam(50);
-      expect(controller.limiterCount, 50);
+      expect(controller.totalLimitersCount, 50);
 
       controller.cancelAll();
-      expect(controller.limiterCount, 0);
+      expect(controller.totalLimitersCount, 0);
     });
   });
 
@@ -124,7 +115,7 @@ void main() {
       controller.debounce('new_item', () {});
 
       // All limiters should still be there (no auto-cleanup when TTL is null)
-      expect(controller.limiterCount, 51);
+      expect(controller.totalLimitersCount, 51);
 
       controller.cancelAll();
     });
@@ -148,17 +139,17 @@ void main() {
       final controller = TestController();
 
       for (var i = 0; i < 60; i++) {
-        controller.debounce('item_$i', () {});
+        controller.debounce('item_$i', () {}, duration: _short);
       }
 
-      expect(controller.limiterCount, 60);
+      expect(controller.totalLimitersCount, 60);
 
       // Wait for TTL to expire, then manually trigger cleanup.
       // (Auto-cleanup now runs on a background timer, not on every call.)
       await Future.delayed(const Duration(milliseconds: 150));
       controller.triggerAutoCleanup();
 
-      expect(controller.limiterCount, 0);
+      expect(controller.totalLimitersCount, 0);
 
       controller.cancelAll();
     });
@@ -172,16 +163,15 @@ void main() {
       final controller = TestController();
 
       for (var i = 0; i < 60; i++) {
-        controller.debounce('item_$i', () {});
+        controller.debounce('item_$i', () {}, duration: _short);
       }
 
-      expect(controller.limiterCount, 60);
+      expect(controller.totalLimitersCount, 60);
 
       await Future.delayed(const Duration(milliseconds: 150));
       controller.triggerAutoCleanup();
 
-      expect(controller.limiterCount, 0);
-      expect(controller.timestampCount, 0);
+      expect(controller.totalLimitersCount, 0);
 
       controller.cancelAll();
     });
@@ -195,13 +185,13 @@ void main() {
       final controller = TestController();
 
       for (var i = 0; i < 60; i++) {
-        controller.debounce('item_$i', () {});
+        controller.debounce('item_$i', () {}, duration: _short);
       }
 
       // Wait a bit, then refresh 10 limiters.
       await Future.delayed(const Duration(milliseconds: 50));
       for (var i = 0; i < 10; i++) {
-        controller.debounce('item_$i', () {});
+        controller.debounce('item_$i', () {}, duration: _short);
       }
 
       // Wait for the original TTL to expire (refreshed ones are still valid).
@@ -209,7 +199,7 @@ void main() {
       controller.triggerAutoCleanup();
 
       // 10 recently-used limiters should survive.
-      expect(controller.limiterCount, 10);
+      expect(controller.totalLimitersCount, 10);
 
       controller.cancelAll();
     });
@@ -225,13 +215,13 @@ void main() {
 
       // 50 limiters — below threshold of 100.
       for (var i = 0; i < 50; i++) {
-        controller.debounce('item_$i', () {});
+        controller.debounce('item_$i', () {}, duration: _short);
       }
 
       await Future.delayed(const Duration(milliseconds: 150));
       controller.triggerAutoCleanup(); // should be a no-op below threshold
 
-      expect(controller.limiterCount, 50);
+      expect(controller.totalLimitersCount, 50);
 
       controller.cancelAll();
     });
@@ -245,18 +235,19 @@ void main() {
       final controller = TestController();
 
       for (var i = 0; i < 10; i++) {
-        controller.debounce('debounce_$i', () {});
-        controller.throttle('throttle_$i', () {});
-        controller.debounceAsync<void>('async_debounce_$i', () async {});
+        controller.debounce('debounce_$i', () {}, duration: _short);
+        controller.throttle('throttle_$i', () {}, duration: _short);
+        controller.debounceAsync<void>('async_debounce_$i', () async {},
+            duration: _short);
         controller.throttleAsync('async_throttle_$i', () async {});
       }
 
-      expect(controller.limiterCount, 40);
+      expect(controller.totalLimitersCount, 40);
 
       await Future.delayed(const Duration(milliseconds: 150));
       controller.triggerAutoCleanup();
 
-      expect(controller.limiterCount, 0);
+      expect(controller.totalLimitersCount, 0);
 
       controller.cancelAll();
     });
@@ -271,7 +262,7 @@ void main() {
         controller.debounce('item_$i', () {});
       }
 
-      expect(controller.limiterCount, 5);
+      expect(controller.totalLimitersCount, 5);
 
       // Wait for all to become inactive
       await Future.delayed(const Duration(milliseconds: 400));
@@ -280,7 +271,7 @@ void main() {
       final removed = controller.cleanupInactive();
 
       expect(removed, 5);
-      expect(controller.limiterCount, 0);
+      expect(controller.totalLimitersCount, 0);
     });
 
     test('cleanupInactive() preserves pending limiters', () async {
@@ -292,13 +283,13 @@ void main() {
       controller.debounce('pending3', () {});
 
       // These are still pending (debounce not executed yet)
-      expect(controller.limiterCount, 3);
+      expect(controller.totalLimitersCount, 3);
 
       // Cleanup should not remove pending limiters
       final removed = controller.cleanupInactive();
 
       expect(removed, 0);
-      expect(controller.limiterCount, 3);
+      expect(controller.totalLimitersCount, 3);
 
       controller.cancelAll();
     });
@@ -311,7 +302,7 @@ void main() {
         controller.debounce('item_$i', () {});
       }
 
-      expect(controller.limiterCount, 10);
+      expect(controller.totalLimitersCount, 10);
 
       // Wait 50ms
       await Future.delayed(const Duration(milliseconds: 50));
@@ -330,7 +321,7 @@ void main() {
           controller.cleanupUnused(const Duration(milliseconds: 100));
 
       expect(removed, 5);
-      expect(controller.limiterCount, 5);
+      expect(controller.totalLimitersCount, 5);
 
       controller.cancelAll();
     });
@@ -351,40 +342,36 @@ void main() {
           controller.cleanupUnused(const Duration(milliseconds: 100));
 
       expect(removed, 20);
-      expect(controller.limiterCount, 0);
+      expect(controller.totalLimitersCount, 0);
     });
 
-    test('remove() also cleans up timestamps', () {
+    test('remove() forgets only that ID', () {
       final controller = TestController();
 
       controller.debounce('item1', () {});
       controller.throttle('item2', () {});
 
-      expect(controller.limiterCount, 2);
-      expect(controller.timestampCount, 2);
+      expect(controller.totalLimitersCount, 2);
 
       controller.remove('item1');
 
-      expect(controller.limiterCount, 1);
-      expect(controller.timestampCount, 1);
+      expect(controller.totalLimitersCount, 1);
 
       controller.cancelAll();
     });
 
-    test('cancelAll() also cleans up all timestamps', () {
+    test('cancelAll() forgets every ID', () {
       final controller = TestController();
 
       for (var i = 0; i < 10; i++) {
         controller.debounce('item_$i', () {});
       }
 
-      expect(controller.limiterCount, 10);
-      expect(controller.timestampCount, 10);
+      expect(controller.totalLimitersCount, 10);
 
       controller.cancelAll();
 
-      expect(controller.limiterCount, 0);
-      expect(controller.timestampCount, 0);
+      expect(controller.totalLimitersCount, 0);
     });
   });
 }
