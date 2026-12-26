@@ -115,7 +115,6 @@ class AtomicRedisRateLimiter {
               as List;
 
       final success = result[0] as int;
-      final remainingTokens = result[1] as int;
 
       return success == 1;
     } catch (e) {

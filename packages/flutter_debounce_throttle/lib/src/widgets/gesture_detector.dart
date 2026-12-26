@@ -3,7 +3,7 @@
 // Provides a drop-in replacement for GestureDetector with built-in throttling.
 
 import 'package:flutter/gestures.dart';
-import 'package:flutter/material.dart';
+import 'package:flutter/widgets.dart';
 import 'package:dart_debounce_throttle/dart_debounce_throttle.dart';
 
 /// Preset throttle durations for common display refresh rates.

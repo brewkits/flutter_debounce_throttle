@@ -1,3 +1,8 @@
+## Unreleased
+
+### Changed
+- The minimum Flutter version is now declared as 3.32.0, which is what `flutter_hooks ^0.21.3` requires.
+
 ## 2.4.6
 
 - Fix: Inherit core fixes for async lock race conditions.

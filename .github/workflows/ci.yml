@@ -2,253 +2,99 @@ name: CI
 
 on:
   push:
-    branches: [ "main", "fix/*", "feat/*" ]
+    branches: [ "main", "release/**", "fix/**", "feat/**", "ci/**", "test/**", "docs/**" ]
   pull_request:
-    branches: [ "main" ]
+    branches: [ "main", "release/**" ]
   workflow_dispatch:
 
+permissions:
+  contents: read
+
+env:
+  # Pinned so that a new Flutter release cannot turn main red on its own.
+  # The "latest" job below reports upcoming breakage without blocking.
+  FLUTTER_VERSION: "3.44.9"
+  # Melos 7+ needs pub workspaces; see the note in pubspec.yaml.
+  MELOS_VERSION: "6.3.3"
+
 jobs:
-  # Pure Dart package - dart_debounce_throttle
-  core:
-    name: Core Package (Pure Dart)
+  test:
+    name: Format, analyze, test
     runs-on: ubuntu-latest
-    defaults:
-      run:
-        working-directory: packages/dart_debounce_throttle
-
     steps:
-      - uses: actions/checkout@v4
-
-      - uses: dart-lang/setup-dart@v1
-        with:
-          sdk: stable
-
-      - name: Install dependencies
-        run: dart pub get
-
-      - name: Verify formatting
-        run: dart format --output=none --set-exit-if-changed .
-
-      - name: Analyze project source
-        run: dart analyze --fatal-infos
-
-      - name: Run tests
-        run: dart test
-
-  # Flutter package - flutter_debounce_throttle
-  flutter:
-    name: Flutter Package
-    runs-on: ubuntu-latest
-    needs: core
-    defaults:
-      run:
-        working-directory: packages/flutter_debounce_throttle
-
-    steps:
-      - uses: actions/checkout@v4
-
+      - uses: actions/checkout@v5
       - uses: subosito/flutter-action@v2
         with:
-          flutter-version: '3.x'
-          channel: 'stable'
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+          channel: stable
+          cache: true
+      - run: dart pub global activate melos $MELOS_VERSION
+      - run: melos bootstrap
+      - run: melos run format
+      - run: melos run analyze
+      - run: melos run test
 
-      - name: Setup path dependencies
-        run: |
-          cat > pubspec_overrides.yaml << 'EOF'
-          dependency_overrides:
-            dart_debounce_throttle:
-              path: ../dart_debounce_throttle
-          EOF
-          if [ -d "example" ]; then
-            cat > example/pubspec_overrides.yaml << 'EOF'
-          dependency_overrides:
-            dart_debounce_throttle:
-              path: ../../dart_debounce_throttle
-            flutter_debounce_throttle:
-              path: ../
-          EOF
-          fi
-
-      - name: Install dependencies
-        run: flutter pub get
-
-      - name: Verify formatting
-        run: dart format --output=none --set-exit-if-changed .
-
-      - name: Analyze project source
-        run: flutter analyze --fatal-infos
-
-      - name: Run tests
-        run: flutter test
-
-  # Flutter Hooks package - flutter_debounce_throttle_hooks
-  hooks:
-    name: Hooks Package
-    runs-on: ubuntu-latest
-    needs: flutter
-    defaults:
-      run:
-        working-directory: packages/flutter_debounce_throttle_hooks
-
-    steps:
-      - uses: actions/checkout@v4
-
-      - uses: subosito/flutter-action@v2
-        with:
-          flutter-version: '3.x'
-          channel: 'stable'
-
-      - name: Setup path dependencies
-        run: |
-          cat > pubspec_overrides.yaml << 'EOF'
-          dependency_overrides:
-            dart_debounce_throttle:
-              path: ../dart_debounce_throttle
-            flutter_debounce_throttle:
-              path: ../flutter_debounce_throttle
-          EOF
-          if [ -d "example" ]; then
-            cat > example/pubspec_overrides.yaml << 'EOF'
-          dependency_overrides:
-            dart_debounce_throttle:
-              path: ../../dart_debounce_throttle
-            flutter_debounce_throttle:
-              path: ../../flutter_debounce_throttle
-            flutter_debounce_throttle_hooks:
-              path: ../
-          EOF
-          fi
-
-      - name: Install dependencies
-        run: flutter pub get
-
-      - name: Verify formatting
-        run: dart format --output=none --set-exit-if-changed .
-
-      - name: Analyze project source
-        run: flutter analyze --fatal-infos
-
-      - name: Run tests
-        run: flutter test
-
-  # Riverpod package - flutter_debounce_throttle_riverpod
   riverpod:
-    name: Riverpod Package
+    name: Riverpod ${{ matrix.riverpod }}
     runs-on: ubuntu-latest
-    needs: core
+    strategy:
+      fail-fast: false
+      matrix:
+        # Both ends of the supported range.
+        riverpod: ["2.6.0", "3.5.0"]
     defaults:
       run:
         working-directory: packages/flutter_debounce_throttle_riverpod
-
     steps:
-      - uses: actions/checkout@v4
-
+      - uses: actions/checkout@v5
       - uses: subosito/flutter-action@v2
         with:
-          flutter-version: '3.x'
-          channel: 'stable'
-
-      - name: Setup path dependencies
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+          channel: stable
+          cache: true
+      - name: Select Riverpod version
         run: |
-          cat > pubspec_overrides.yaml << 'EOF'
+          cat > pubspec_overrides.yaml <<EOF
           dependency_overrides:
             dart_debounce_throttle:
               path: ../dart_debounce_throttle
+            riverpod: ${{ matrix.riverpod }}
           EOF
-          if [ -d "example" ]; then
-            cat > example/pubspec_overrides.yaml << 'EOF'
-          dependency_overrides:
-            dart_debounce_throttle:
-              path: ../../dart_debounce_throttle
-            flutter_debounce_throttle_riverpod:
-              path: ../
-          EOF
-          fi
+      - run: dart pub get --no-example
+      - run: dart analyze --fatal-infos lib test
+      - run: dart test
 
-      - name: Install dependencies
-        run: flutter pub get
-
-      - name: Verify formatting
-        run: dart format --output=none --set-exit-if-changed .
-
-      - name: Analyze project source
-        run: dart analyze --fatal-infos
-
-      - name: Run tests
-        run: dart test
-
-  # Monorepo bootstrap verification
-  main-tests:
-    name: Main Package Tests
+  min-flutter:
+    name: Minimum Flutter (${{ matrix.package }})
     runs-on: ubuntu-latest
-    needs: [core, flutter, hooks, riverpod]
-
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - package: flutter_debounce_throttle
+            flutter: "3.29.0"
+          - package: flutter_debounce_throttle_hooks
+            flutter: "3.32.0"
     steps:
-      - uses: actions/checkout@v4
-
+      - uses: actions/checkout@v5
       - uses: subosito/flutter-action@v2
         with:
-          flutter-version: '3.x'
-          channel: 'stable'
+          flutter-version: ${{ matrix.flutter }}
+          channel: stable
+          cache: true
+      - run: tool/check_min_flutter.sh ${{ matrix.package }}
 
-      - name: Setup Melos
-        run: dart pub global activate melos
-
-      - name: Setup path dependencies for all packages
-        run: |
-          # Package-level overrides
-          cat > packages/flutter_debounce_throttle/pubspec_overrides.yaml << 'EOF'
-          dependency_overrides:
-            dart_debounce_throttle:
-              path: ../dart_debounce_throttle
-          EOF
-
-          cat > packages/flutter_debounce_throttle_hooks/pubspec_overrides.yaml << 'EOF'
-          dependency_overrides:
-            dart_debounce_throttle:
-              path: ../dart_debounce_throttle
-            flutter_debounce_throttle:
-              path: ../flutter_debounce_throttle
-          EOF
-
-          cat > packages/flutter_debounce_throttle_riverpod/pubspec_overrides.yaml << 'EOF'
-          dependency_overrides:
-            dart_debounce_throttle:
-              path: ../dart_debounce_throttle
-          EOF
-
-          cat > packages/flutter_debounce_throttle_core/pubspec_overrides.yaml << 'EOF'
-          dependency_overrides:
-            dart_debounce_throttle:
-              path: ../dart_debounce_throttle
-          EOF
-
-          # Example-level overrides (flutter pub get also resolves example/)
-          cat > packages/flutter_debounce_throttle/example/pubspec_overrides.yaml << 'EOF'
-          dependency_overrides:
-            dart_debounce_throttle:
-              path: ../../dart_debounce_throttle
-            flutter_debounce_throttle:
-              path: ../
-          EOF
-
-          cat > packages/flutter_debounce_throttle_hooks/example/pubspec_overrides.yaml << 'EOF'
-          dependency_overrides:
-            dart_debounce_throttle:
-              path: ../../dart_debounce_throttle
-            flutter_debounce_throttle:
-              path: ../../flutter_debounce_throttle
-            flutter_debounce_throttle_hooks:
-              path: ../
-          EOF
-
-          cat > packages/flutter_debounce_throttle_riverpod/example/pubspec_overrides.yaml << 'EOF'
-          dependency_overrides:
-            dart_debounce_throttle:
-              path: ../../dart_debounce_throttle
-            flutter_debounce_throttle_riverpod:
-              path: ../
-          EOF
-
-      - name: Bootstrap monorepo
-        run: melos bootstrap
+  latest:
+    name: Latest Flutter (informational)
+    runs-on: ubuntu-latest
+    continue-on-error: true
+    steps:
+      - uses: actions/checkout@v5
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+      - run: dart pub global activate melos $MELOS_VERSION
+      - run: melos bootstrap
+      - name: Analyze published code
+        run: melos exec -c 1 --ignore="*example*" -- dart analyze --fatal-infos lib
+      - run: melos run test
