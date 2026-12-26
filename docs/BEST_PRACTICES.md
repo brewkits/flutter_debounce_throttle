@@ -164,10 +164,10 @@ void onDocumentChanged(Document doc) {
   autoSaver.call(() async => await api.saveDraft(doc));
 }
 
-// Never two saves at once; after the first, only the latest edit is saved.
+// While a save is running, only the latest edit waits; it is saved next.
 ```
 
-Put a timeout on the request itself. An explicit `maxDuration` would let the next save start while the old one may still be running.
+Make the request itself time out in less than 15 seconds. After that (or after your own `maxDuration`) the limiter unlocks, and a new save could overlap with the old one.
 
 ---
 

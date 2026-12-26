@@ -187,7 +187,7 @@ throttler.call(() async => await fetchData());
 | `replace` | Start the new call; the current one gets a cancelled token but runs on |
 | `keepLatest` | Finish the current call, then run only the latest waiting one |
 
-With an explicit `maxDuration`, `enqueue` and `keepLatest` start the next call when the running one exceeds it, so the two can overlap.
+With an explicit `maxDuration`, `enqueue` and `keepLatest` start the waiting call when the running one exceeds it, so the two can overlap. Without one, `enqueue` always waits; the other modes unlock after 15 seconds.
 
 `call()` returns a `ThrottlerResult`:
 

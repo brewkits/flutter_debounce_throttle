@@ -7,7 +7,6 @@
 - `ThrottleDebouncer`: no longer locked forever after the trailing callback throws.
 - `AsyncDebouncer`: with `resetOnError`, the failure of a superseded call no longer cancels the newer one, whose future then never completed.
 - `AsyncThrottler`: works with `maxDuration = null`, and a call that outlived its timeout no longer releases the lock of a later call.
-- `Stream.debounce`: the last value is emitted when the source closes.
 - `Stream.throttle`: works again when a broadcast stream is re-listened to within the throttle window.
 - `DebounceThrottleConfig.init(limiterAutoCleanupTTL: null)` turns auto-cleanup off, as documented.
 - `RateLimiter` and `DistributedRateLimiter`: negative token counts throw a `RangeError`; they used to add tokens.
@@ -18,7 +17,8 @@
 - `ConcurrentAsyncThrottler` (`keepLatest`): an error in the pending call now rejects that call's own future. Previously it never completed and the error went to the earlier caller. The earlier call's future also no longer waits for the pending call.
 
 ### Changed
-- `ConcurrentAsyncThrottler` (`enqueue`, `keepLatest`): with an **explicit** `maxDuration`, waiting calls start once the running call exceeds it, so a hung call no longer blocks the queue. The two calls can then overlap. Without `maxDuration`, calls never overlap.
+- `ConcurrentAsyncThrottler` (`enqueue`, `keepLatest`): with an **explicit** `maxDuration`, waiting calls start once the running call exceeds it, so a hung call no longer blocks the queue. **The two calls can then overlap.** If they must not, put a timeout on the request itself and leave `maxDuration` out of `enqueue`.
+- `Stream.debounce` emits a value that is still waiting when the source closes. It used to be lost.
 
 ### Added
 - `BatchThrottler.maxWait`: the longest an action may wait, so steady traffic no longer postpones the batch forever.

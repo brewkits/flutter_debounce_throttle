@@ -135,7 +135,7 @@ batcher(() => entries.add(logEntry));
 | Search box that calls an API | `DebouncedQueryBuilder` |
 | Button that starts a request (submit, pay) | `AsyncThrottledCallbackBuilder` |
 | Button that only opens a page | `ThrottledInkWell` |
-| Auto-save: never two at once, last state wins | `ConcurrentAsyncThrottler` with `keepLatest` |
+| Auto-save: skip the states in between, the last one wins | `ConcurrentAsyncThrottler` with `keepLatest` |
 | Send messages one by one, in order | `ConcurrentAsyncThrottler` with `enqueue` |
 | Only the newest request counts (tabs, filters) | `ConcurrentAsyncThrottler` with `replace` |
 | Scroll or pointer events | `HighFrequencyThrottler` |
