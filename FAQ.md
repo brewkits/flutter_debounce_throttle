@@ -20,7 +20,7 @@
 | Button that starts a request (submit, pay) | `AsyncThrottledCallbackBuilder` |
 | Button that only opens a page | `ThrottledInkWell` |
 | Validate a field while typing | `Debouncer` |
-| Auto-save: never two saves at once, last state wins | `ConcurrentAsyncThrottler` with `keepLatest` |
+| Auto-save: skip the states in between, the last one wins | `ConcurrentAsyncThrottler` with `keepLatest` |
 | Send messages one by one, in order | `ConcurrentAsyncThrottler` with `enqueue` |
 | Switching tabs or filters: only the newest request counts | `ConcurrentAsyncThrottler` with `replace` |
 | Scroll or pointer events | `HighFrequencyThrottler` |
@@ -57,7 +57,7 @@ To really abort a network request, use your HTTP client's own cancellation as we
 
 ## Does this prevent "setState() called after dispose()"?
 
-The widgets do: they check `mounted` before they update and before they call `onResult`.
+The widgets check `mounted` before they update themselves and before `DebouncedQueryBuilder` calls `onResult`. Two kinds of callback still run after the widget is gone: `onError`, and `onSuccess` of `AsyncThrottledCallbackBuilder` and `ConcurrentAsyncThrottledBuilder`. You may want to log a result even then, so check `context.mounted` before you use the context in them.
 
 A limiter that you use directly cannot know about your widget. `dispose()` stops calls that are still waiting, but an action that is already running continues, and a `setState` inside it would fail. Put the update after the `await`:
 
@@ -99,7 +99,9 @@ It limits how long an async limiter stays locked if the action never finishes. T
 
 - `AsyncThrottler` and `AsyncThrottledBuilder` unlock after 15 seconds by default.
 - `AsyncThrottledCallbackBuilder` stays locked until the action ends, unless you set `maxDuration`.
-- `ConcurrentAsyncThrottler` with `enqueue` or `keepLatest` starts the next call after an explicit `maxDuration`. Without one, calls never overlap.
+- `ConcurrentAsyncThrottler`:
+  - With an explicit `maxDuration`, `enqueue` and `keepLatest` start the waiting call when the limit is reached.
+  - Without one, `enqueue` always waits for the running call. The other modes unlock after 15 seconds, so a call that arrives later can overlap.
 
 If two runs must never overlap, put a timeout on the request itself, so that the action really ends.
 

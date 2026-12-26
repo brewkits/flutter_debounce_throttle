@@ -81,8 +81,7 @@ class ConcurrentAsyncThrottler {
   int _latestCallId = 0;
 
   // The maxDuration passed by the caller; null if they left the default. Only
-  // an explicit limit lets waiting calls overtake a slow one, because that
-  // gives up strict one-at-a-time execution.
+  // an explicit limit starts waiting calls while a slow one is still running.
   final Duration? _explicitMaxDuration;
   Timer? _stallTimer;
   CancellationToken? _replaceToken;

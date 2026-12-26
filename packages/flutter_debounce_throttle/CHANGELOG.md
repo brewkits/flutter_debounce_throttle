@@ -4,7 +4,6 @@
 - `ThrottledGestureDetector`: skipped pan, drag and scale updates are merged into the next one, so dragged items no longer lag behind the finger.
 - `DebouncedQueryBuilder` and `AsyncDebouncedTextController`: no longer stuck in the loading state when the result is `null`.
 - `DebouncedTextController` and `AsyncDebouncedTextController`: no stale call after typing back to the last reported text; moving the cursor no longer restarts the delay.
-- `AsyncThrottledCallbackBuilder`: an explicit `maxDuration` now unlocks the button. Without it the button stays locked until the action ends.
 - Widgets apply a changed `duration`, `maxDuration` or `mode` on rebuild.
 - `StreamDebounceListener`: `null` events are delivered, and a pending event is dropped when the stream changes.
 - `EventLimiterMixin`: a new `duration` for an existing ID is applied; the cleanup timer only runs above the threshold, so it no longer keeps disposed controllers alive; `cleanupInactive()` leaves running work alone.
@@ -14,6 +13,8 @@
 - `EventLimiterMixin.cancel(id)` unlocks throttled IDs instead of blocking them forever.
 
 ### Changed
+- **Check your submit buttons:** `AsyncThrottledCallbackBuilder` now unlocks after an explicit `maxDuration`, even if `onPressed` is still running, so the action can be started a second time. It used to stay locked. Leave `maxDuration` out for payments and other requests that must not overlap.
+- From `dart_debounce_throttle`: with an explicit `maxDuration`, `ConcurrentAsyncThrottler` (`enqueue`, `keepLatest`) starts the waiting call while a slow one is still running, and `Stream.debounce` emits a waiting value when the stream closes.
 - `ThrottledGestureDetector`: the throttle window now starts when a gesture completes, a cancelled gesture does not start one, and each gesture kind has its own window.
 - The minimum Flutter version is now declared as 3.29.0. Older versions never resolved, because `meta ^1.16.0` needs 3.29.
 
