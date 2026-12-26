@@ -2,17 +2,34 @@ name: flutter_debounce_throttle_workspace
 repository: https://github.com/brewkits/flutter_debounce_throttle
 packages:
   - packages/*
+  - packages/*/example
+  - example
 
 scripts:
+  get:
+    run: melos bootstrap
+    description: Link local packages and get dependencies
+
+  format:
+    run: dart format --output=none --set-exit-if-changed packages example/lib example/test
+    description: Check formatting
+
+  analyze:
+    run: melos exec -c 1 -- dart analyze --fatal-infos .
+    description: Analyze every package and example
+
   test:
-    run: melos exec -- flutter test
-    description: Run tests in all packages
+    run: melos run test:dart && melos run test:flutter
+    description: Run all package tests
+
+  test:dart:
+    run: melos exec -c 1 --no-flutter --dir-exists=test --ignore="*example*" -- dart test
+    description: Run the pure Dart package tests
+
+  test:flutter:
+    run: melos exec -c 1 --flutter --dir-exists=test --ignore="*example*" -- flutter test
+    description: Run the Flutter package tests
+
   test:core:
     run: melos exec --scope="dart_debounce_throttle" -- dart test
-    description: Run tests for core package only
-  analyze:
-    run: melos exec -- flutter analyze
-    description: Run flutter analyze in all packages
-  get:
-    run: melos exec -- flutter pub get
-    description: Get dependencies for all packages
+    description: Run the core package tests only

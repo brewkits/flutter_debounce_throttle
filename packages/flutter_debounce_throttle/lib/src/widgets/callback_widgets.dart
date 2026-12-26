@@ -1,5 +1,8 @@
 // Flutter widget wrappers for throttle and debounce operations.
 
+// Needed for InkWell. Newer Flutter versions deprecate this library in favour of
+// package:material_ui, which older supported versions cannot use.
+// ignore: deprecated_member_use
 import 'package:flutter/material.dart';
 import 'package:dart_debounce_throttle/dart_debounce_throttle.dart';
 

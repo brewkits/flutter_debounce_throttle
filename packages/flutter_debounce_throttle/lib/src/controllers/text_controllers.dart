@@ -1,6 +1,6 @@
 // TextField controllers with debounce support.
 
-import 'package:flutter/material.dart';
+import 'package:flutter/widgets.dart';
 import 'package:dart_debounce_throttle/dart_debounce_throttle.dart';
 
 /// TextField controller with debounce (default 300ms).

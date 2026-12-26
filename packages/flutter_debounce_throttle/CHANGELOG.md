@@ -9,6 +9,8 @@
 ### Changed
 - `ThrottledGestureDetector`: the throttle window now starts when a gesture completes, a cancelled gesture does not start one, and each gesture kind has its own window.
 
+- The minimum Flutter version is now declared as 3.29.0. Older versions never resolved, because `meta ^1.16.0` needs 3.29.
+
 ### Documentation
 - Payment examples use `AsyncThrottledCallbackBuilder`, because `ThrottledInkWell` does not wait for async work.
 
