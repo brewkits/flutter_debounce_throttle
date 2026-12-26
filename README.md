@@ -2,16 +2,16 @@
 
 # flutter_debounce_throttle
 
-**Lifecycle-safe debounce, throttle, Token Bucket rate limiting & async concurrency control for Flutter and Dart**
+**Stop double submits and outdated search results in Flutter.**
 
-*Explicit `Executed` / `Dropped` result types (zero silent drops) · 4-mode race-condition control · Hooks, Riverpod & Redis server packages · Zero core dependencies*
+*Debounce, throttle, async locking and rate limiting that tell you what happened to every call · Widgets, Hooks, Riverpod · Pure Dart core for servers*
 
 [![pub.dev](https://img.shields.io/pub/v/flutter_debounce_throttle?style=flat-square&color=02569B&label=pub.dev)](https://pub.dev/packages/flutter_debounce_throttle)
 [![pub points](https://img.shields.io/pub/points/flutter_debounce_throttle?style=flat-square&color=0D9488&label=pub%20points)](https://pub.dev/packages/flutter_debounce_throttle/score)
 [![CI](https://img.shields.io/github/actions/workflow/status/brewkits/flutter_debounce_throttle/ci.yml?branch=main&style=flat-square&label=CI)](https://github.com/brewkits/flutter_debounce_throttle/actions/workflows/ci.yml)
 [![License](https://img.shields.io/badge/License-MIT-2563EB?style=flat-square)](https://opensource.org/licenses/MIT)
 
-[Packages](#packages) &nbsp;·&nbsp; [The Honest API](#the-honest-api--zero-silent-failures) &nbsp;·&nbsp; [Quick Start](#quick-start) &nbsp;·&nbsp; [Comparison](#why-this-library) &nbsp;·&nbsp; [Documentation](#documentation)
+[Two Bugs](#two-bugs-two-widgets) &nbsp;·&nbsp; [Packages](#packages) &nbsp;·&nbsp; [The Honest API](#the-honest-api--zero-silent-failures) &nbsp;·&nbsp; [Quick Start](#quick-start) &nbsp;·&nbsp; [Comparison](#why-this-library) &nbsp;·&nbsp; [Documentation](#documentation)
 
 </div>
 
@@ -25,9 +25,19 @@
 
 ---
 
+## Two bugs, two widgets
+
+**The user taps "Pay" twice, and pays twice.** A fixed throttle does not help when the request takes longer than the throttle. `AsyncThrottledCallbackBuilder` stays locked until the request ends.
+
+**The answer for "da" arrives after the answer for "dart", and replaces it.** A debounce alone does not help, because both requests were sent. `DebouncedQueryBuilder` ignores the outdated answer.
+
+Both show the loading state for you and clean up with the widget. See [Quick Start](#quick-start).
+
+---
+
 ## The Honest API — Zero Silent Failures
 
-Most debounce and throttle utilities return `void`, silently swallowing dropped actions while callers assume the work succeeded. `ThrottlerResult` and `DebounceResult` tell the caller what happened, and `when` asks for both branches:
+If a limiter only returns `void`, the caller cannot know that an action was dropped. Here every async call returns a `ThrottlerResult` or a `DebounceResult`, and `when` asks for both branches:
 
 ```dart
 final throttler = ConcurrentAsyncThrottler();
@@ -48,7 +58,8 @@ result.when(
 | **Flutter apps** | [`flutter_debounce_throttle`](https://pub.dev/packages/flutter_debounce_throttle) | Drop-in widgets (`ThrottledInkWell`, `AsyncThrottledBuilder`, `DebouncedQueryBuilder`), `EventLimiterMixin`, and full core |
 | **Flutter + `flutter_hooks`** | [`flutter_debounce_throttle_hooks`](https://pub.dev/packages/flutter_debounce_throttle_hooks) | Auto-disposing `useDebouncer`, `useThrottler`, `useDebouncedValue` hooks |
 | **Flutter + `riverpod`** | [`flutter_debounce_throttle_riverpod`](https://pub.dev/packages/flutter_debounce_throttle_riverpod) | `EventLimiterController` bound directly to Riverpod `Ref` lifecycle |
-| **Dart servers, CLI & shared core** | [`dart_debounce_throttle`](https://pub.dev/packages/dart_debounce_throttle) | Pure Dart (zero Flutter dependency) — Token Bucket `RateLimiter`, `BatchThrottler`, 4-mode `ConcurrentAsyncThrottler`, and Redis `DistributedRateLimiter` |
+| **Dart servers, CLI & shared core** | [`dart_debounce_throttle`](https://pub.dev/packages/dart_debounce_throttle) | Pure Dart (zero Flutter dependency) — Token Bucket `RateLimiter`, `BatchThrottler`, 4-mode `ConcurrentAsyncThrottler`, `EventLimiterGroup` |
+| **Dart servers with Redis** | [`dart_debounce_throttle_redis`](https://pub.dev/packages/dart_debounce_throttle_redis) | One rate limit for all servers, enforced atomically in Redis |
 
 ---
 
@@ -89,15 +100,17 @@ class SearchController with ChangeNotifier, EventLimiterMixin {
   List<User> results = [];
 
   Future<void> onSearch(String text) async {
-    final users = await debounceAsync('search', () => api.search(text));
-    if (users == null) return; // a newer search took over, or disposed
-    results = users;
-    notifyListeners();
+    final found = await debounceAsync('search', () => api.search(text));
+    // Not called if a newer search took over, or after dispose.
+    found.whenSuccess((users) {
+      results = users;
+      notifyListeners();
+    });
   }
 
   @override
   void dispose() {
-    cancelAll();
+    disposeLimiters();
     super.dispose();
   }
 }
@@ -142,7 +155,7 @@ batcher(() => entries.add(logEntry));
 | Many small writes, one batch | `BatchThrottler` |
 | At most N calls per second, bursts allowed | `RateLimiter` |
 
-Widgets, hooks and the Riverpod controller clean up on their own. Limiters that you create yourself need `dispose()`; the mixin needs `cancelAll()`.
+Widgets, hooks and the Riverpod controller clean up on their own. Limiters that you create yourself need `dispose()`; the mixin needs `disposeLimiters()`.
 
 ---
 
@@ -150,7 +163,7 @@ Widgets, hooks and the Riverpod controller clean up on their own. Limiters that 
 
 | Capability | `flutter_debounce_throttle` | `easy_debounce` | Manual `Timer` |
 | :--- | :---: | :---: | :---: |
-| **Explicit `Executed` / `Dropped` results** | ✅ | ❌ (`void`) | ❌ |
+| **Tells whether an async call ran** | ✅ | ❌ (`EasyThrottle` returns a `bool` for sync calls) | ❌ |
 | **Cleans up with the widget** | ✅ (widgets, hooks, Riverpod) | ❌ (global map) | ❌ (manual) |
 | **Async lock, outdated results ignored** | ✅ | ❌ | ❌ |
 | **Concurrency modes (`drop`, `replace`, `enqueue`, `keepLatest`)** | ✅ | ❌ | ❌ |
@@ -177,9 +190,10 @@ Widgets, hooks and the Riverpod controller clean up on their own. Limiters that 
 | :--- | :--- |
 | [API Reference](docs/API_REFERENCE.md) | Complete controller, widget, stream extension, and rate-limiter signatures |
 | [Best Practices](docs/BEST_PRACTICES.md) | Concurrency mode selection, lifecycle hygiene, and distributed Redis setup |
-| [Migration Guide](MIGRATION_GUIDE.md) | Step-by-step migration from `easy_debounce`, `rxdart`, and manual `Timer` |
+| [Migration Guide](MIGRATION_GUIDE.md) | Upgrade from 2.x, or switch from `rxdart` and manual `Timer` |
+| [Coming from `easy_debounce`](docs/FROM_EASY_DEBOUNCE.md) | Every call of `easy_debounce` and its counterpart here |
 | [FAQ](FAQ.md) | Common architectural questions and troubleshooting |
-| [Interactive Examples](example/) | Runnable Flutter UI and Redis server demos |
+| [Interactive Examples](example/) | Runnable Flutter demo app (also builds for the web) |
 
 ---
 

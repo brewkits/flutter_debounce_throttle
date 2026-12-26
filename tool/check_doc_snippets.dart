@@ -15,6 +15,7 @@ const _documents = [
   'docs/API_REFERENCE.md',
   'docs/BEST_PRACTICES.md',
   'docs/COMPARISON.md',
+  'docs/FROM_EASY_DEBOUNCE.md',
   'packages/dart_debounce_throttle/README.md',
   'packages/dart_debounce_throttle_redis/README.md',
   'packages/flutter_debounce_throttle/README.md',
