@@ -11,7 +11,13 @@ Debounce, throttle, async locks and rate limiting: as widgets, hooks, Riverpod c
 
 </div>
 
-![Left, a timer: three payments sent and the results for "da" under the query "dart". Right, this package: one payment and the right results.](https://raw.githubusercontent.com/brewkits/flutter_debounce_throttle/main/docs/images/demo_before_after.gif)
+[![Left, a timer: three payments sent and the results for "da" under the query "dart". Right, this package: one payment and the right results.](https://raw.githubusercontent.com/brewkits/flutter_debounce_throttle/main/docs/images/demo_before_after.gif)](https://brewkits.dev/flutter_debounce_throttle/)
+
+<div align="center">
+
+**[▶ Try it in your browser](https://brewkits.dev/flutter_debounce_throttle/)**
+
+</div>
 
 ## Why you will like it
 
@@ -206,7 +212,9 @@ One debounced callback on one screen? A `Timer` is enough. See the [full compari
 | 🔁 [Migration guide](MIGRATION_GUIDE.md) | From 2.x, `rxdart` or a `Timer` |
 | 🚚 [Coming from `easy_debounce`](docs/FROM_EASY_DEBOUNCE.md) | Every call and its counterpart here |
 | ❓ [FAQ](FAQ.md) | Short answers to common questions |
+| ▶️ [Live demo](https://brewkits.dev/flutter_debounce_throttle/) | Both bugs and their fixes, in your browser |
 | 🎮 [Example app](example/) | All features, on mobile and web |
+| 🗺️ [Roadmap](ROADMAP.md) | What exists and what might come next |
 
 ---
 
