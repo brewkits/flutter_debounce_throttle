@@ -113,6 +113,7 @@ void dispose() {
 | :--- | :--- |
 | 💳 A button that starts a request (submit, pay) | `AsyncThrottledCallbackBuilder` |
 | 🔎 A search box that calls an API | `DebouncedQueryBuilder` |
+| ⌨️ A field that filters a list or validates input | `DebouncedTextField` |
 | 👆 A button that only opens a page | `ThrottledInkWell` |
 | ✋ Drag, pan or pinch gestures | `ThrottledGestureDetector` |
 | 💾 Auto-save, where the last state wins | `ConcurrentAsyncThrottler`, mode `keepLatest` |

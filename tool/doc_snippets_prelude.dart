@@ -47,6 +47,7 @@ late String query, id, orderId;
 late Object data, order;
 late List<String> files;
 late String text;
+late String filterText;
 late ScrollController scrollController;
 late Stream<int> counterStream;
 late Stream<String> searchQueryStream;

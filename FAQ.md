@@ -17,6 +17,7 @@
 
 | Situation | Use |
 | :--- | :--- |
+| Field that filters a list or validates input | `DebouncedTextField` |
 | Search box that calls an API | `DebouncedQueryBuilder`, or `AsyncDebouncer` outside widgets |
 | Button that starts a request (submit, pay) | `AsyncThrottledCallbackBuilder` |
 | Button that only opens a page | `ThrottledInkWell` |

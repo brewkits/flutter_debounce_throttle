@@ -69,6 +69,7 @@ export 'src/mixin/event_limiter_mixin.dart';
 export 'src/widgets/callback_widgets.dart';
 export 'src/widgets/stream_listeners.dart';
 export 'src/widgets/gesture_detector.dart';
+export 'src/widgets/text_field.dart';
 
 // Flutter Controllers
 export 'src/controllers/text_controllers.dart';

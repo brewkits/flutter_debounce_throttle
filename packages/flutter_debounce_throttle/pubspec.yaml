@@ -1,6 +1,6 @@
 name: flutter_debounce_throttle
 description: Stop double submits and outdated search results. Debounce, throttle, async locks and rate limiting for Flutter, as ready-made widgets that clean up on their own.
-version: 3.0.1
+version: 3.1.0
 homepage: https://github.com/brewkits/flutter_debounce_throttle
 repository: https://github.com/brewkits/flutter_debounce_throttle
 issue_tracker: https://github.com/brewkits/flutter_debounce_throttle/issues

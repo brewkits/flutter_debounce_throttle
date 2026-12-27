@@ -1,3 +1,11 @@
+## 3.1.0
+
+### Added
+- `DebouncedTextField`: a `TextField` that calls `onChanged` once the user stops typing. Submitting runs a pending call at once. For a search that calls an API, keep using `DebouncedQueryBuilder`, which also ignores outdated answers.
+
+### Documentation
+- The README links a [live demo](https://brewkits.dev/flutter_debounce_throttle/).
+
 ## 3.0.1
 
 - New README. No code changes.

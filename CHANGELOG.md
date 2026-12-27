@@ -1,3 +1,7 @@
+## 3.1.0 - 2026-12-27
+
+`flutter_debounce_throttle` 3.1.0 adds `DebouncedTextField` and a link to the [live demo](https://brewkits.dev/flutter_debounce_throttle/). The other packages are unchanged.
+
 ## 3.0.1 - 2026-12-27
 
 New READMEs for all packages (riverpod 2.0.1, redis 1.0.1). No code changes.
