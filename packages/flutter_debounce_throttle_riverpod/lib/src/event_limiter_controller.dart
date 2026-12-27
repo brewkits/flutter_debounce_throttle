@@ -55,7 +55,7 @@ import 'package:riverpod/riverpod.dart';
 ///       'submit',
 ///       () async => api.submit(order),
 ///     );
-///     if (result != null) state = AsyncData(result);
+///     result.whenSuccess((saved) => state = AsyncData(saved));
 ///   }
 /// }
 /// ```
@@ -85,16 +85,12 @@ import 'package:riverpod/riverpod.dart';
 /// }
 /// ```
 class EventLimiterController {
-  final Map<String, Debouncer> _debouncers = {};
-  final Map<String, Throttler> _throttlers = {};
-  final Map<String, AsyncDebouncer> _asyncDebouncers = {};
-  final Map<String, AsyncThrottler> _asyncThrottlers = {};
-
-  bool _disposed = false;
+  final EventLimiterGroup _limiters =
+      EventLimiterGroup(name: 'EventLimiterController');
 
   /// Creates a controller tied to [ref]'s lifecycle.
   ///
-  /// Registers [cancelAll] via `ref.onDispose` — all pending timers are
+  /// Registers [dispose] via `ref.onDispose` — all pending timers are
   /// automatically cleaned up when the provider is disposed.
   EventLimiterController(Ref ref) {
     ref.onDispose(dispose);
@@ -120,12 +116,8 @@ class EventLimiterController {
     String id,
     void Function() action, {
     Duration? duration,
-  }) {
-    if (_disposed) return;
-    final limiter = _debouncers[id] ??= Debouncer(duration: duration);
-    if (duration != null) limiter.duration = duration;
-    limiter.call(action);
-  }
+  }) =>
+      _limiters.debounce(id, action, duration: duration);
 
   // ─── Throttle ─────────────────────────────────────────────────────────────
 
@@ -138,125 +130,72 @@ class EventLimiterController {
     String id,
     void Function() action, {
     Duration? duration,
-  }) {
-    if (_disposed) return;
-    final limiter = _throttlers[id] ??= Throttler(duration: duration);
-    if (duration != null) limiter.duration = duration;
-    limiter.call(action);
-  }
+  }) =>
+      _limiters.throttle(id, action, duration: duration);
 
   // ─── Async Debounce ───────────────────────────────────────────────────────
 
   /// Debounce an async operation by [id].
   ///
-  /// Returns `null` if cancelled by a newer call. Use [debounceAsyncResult]
-  /// to distinguish cancellation from a legitimate null return value.
-  ///
-  /// ```dart
-  /// final data = await _limiter.debounceAsync('fetch', () => api.search(query));
-  /// if (data != null) state = AsyncData(data);
-  /// ```
-  Future<T?> debounceAsync<T>(
-    String id,
-    Future<T> Function() action, {
-    Duration? duration,
-  }) {
-    if (_disposed) return Future.value(null);
-    final limiter = _asyncDebouncers[id] ??= AsyncDebouncer(duration: duration);
-    if (duration != null) limiter.duration = duration;
-    return limiter.call<T>(action);
-  }
-
-  /// Debounce an async operation by [id], returning a [DebounceResult].
-  ///
   /// Distinguishes between cancellation (`result.isCancelled`) and a
   /// legitimate null return value (`result.isSuccess && result.value == null`).
   ///
   /// ```dart
-  /// final result = await _limiter.debounceAsyncResult('fetch', () => api.findUser(id));
+  /// final result = await _limiter.debounceAsync('fetch', () => api.findUser(id));
   /// result.when(
   ///   onSuccess: (user) => state = AsyncData(user),
   ///   onCancelled: () {},  // stale call — ignore
   /// );
   /// ```
+  Future<DebounceResult<T>> debounceAsync<T>(
+    String id,
+    Future<T> Function() action, {
+    Duration? duration,
+  }) =>
+      _limiters.debounceAsync(id, action, duration: duration);
+
+  /// Alias for [debounceAsync], which returns the same result since 2.0.0.
+  @Deprecated('Use debounceAsync() instead. Will be removed in 3.0.0')
   Future<DebounceResult<T>> debounceAsyncResult<T>(
     String id,
     Future<T> Function() action, {
     Duration? duration,
-  }) {
-    if (_disposed) return Future.value(DebounceResult<T>.cancelled());
-    final limiter = _asyncDebouncers[id] ??= AsyncDebouncer(duration: duration);
-    if (duration != null) limiter.duration = duration;
-    return limiter.callWithResult<T>(action);
-  }
+  }) =>
+      debounceAsync(id, action, duration: duration);
 
   // ─── Async Throttle ───────────────────────────────────────────────────────
 
   /// Throttle an async operation by [id].
   ///
-  /// Locks during execution; ignores concurrent calls while locked.
+  /// Locks during execution; a call made while locked returns
+  /// [ThrottlerResult.dropped] at once.
   ///
   /// ```dart
   /// await _limiter.throttleAsync('upload', () => api.uploadFile(file));
   /// ```
-  Future<void> throttleAsync(
+  Future<ThrottlerResult> throttleAsync(
     String id,
     Future<void> Function() action, {
     Duration? maxDuration,
-  }) {
-    if (_disposed) return Future.value();
-    final limiter =
-        _asyncThrottlers[id] ??= AsyncThrottler(maxDuration: maxDuration);
-    if (maxDuration != null) limiter.maxDuration = maxDuration;
-    return limiter.call(action);
-  }
+  }) =>
+      _limiters.throttleAsync(id, action, maxDuration: maxDuration);
 
   // ─── Control ──────────────────────────────────────────────────────────────
 
   /// Cancel and remove the limiter with [id].
-  void cancel(String id) {
-    _debouncers.remove(id)?.dispose();
-    _throttlers.remove(id)?.dispose();
-    _asyncDebouncers.remove(id)?.dispose();
-    _asyncThrottlers.remove(id)?.dispose();
-  }
+  void cancel(String id) => _limiters.remove(id);
 
-  /// Cancel all pending operations and dispose all limiters.
+  /// Cancel all pending operations. A later call starts a new limiter.
+  void cancelAll() => _limiters.cancelAll();
+
+  /// Cancel everything and ignore all later calls.
   ///
-  /// Called automatically when the Riverpod provider is disposed.
-  void cancelAll() {
-    for (final d in _debouncers.values) {
-      d.dispose();
-    }
-    for (final t in _throttlers.values) {
-      t.dispose();
-    }
-    for (final d in _asyncDebouncers.values) {
-      d.dispose();
-    }
-    for (final t in _asyncThrottlers.values) {
-      t.dispose();
-    }
-    _debouncers.clear();
-    _throttlers.clear();
-    _asyncDebouncers.clear();
-    _asyncThrottlers.clear();
-  }
+  /// Called automatically when the Riverpod provider is disposed. Call it
+  /// yourself for [EventLimiterController.standalone] instances.
+  void dispose() => _limiters.dispose();
 
-  /// Alias for [cancelAll]. Use for [EventLimiterController.standalone] instances.
-  void dispose() {
-    if (_disposed) return;
-    _disposed = true;
-    cancelAll();
-  }
-
-  /// Whether a limiter with [id] is currently active (pending or locked).
-  bool isActive(String id) {
-    return (_debouncers[id]?.isPending ?? false) ||
-        (_throttlers[id]?.isThrottled ?? false) ||
-        (_asyncDebouncers[id]?.isPending ?? false) ||
-        (_asyncThrottlers[id]?.isLocked ?? false);
-  }
+  /// Whether a limiter with [id] is active: waiting, running or locked.
+  bool isActive(String id) => _limiters.isActive(id);
 }
 
 /// Extension on [Ref] for creating an [EventLimiterController]

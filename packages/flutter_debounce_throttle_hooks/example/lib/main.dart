@@ -84,7 +84,7 @@ class _SearchTab extends HookWidget {
 
     Future<void> onChanged(String query) async {
       keystrokes.value++;
-      final result = await debouncer.callWithResult(() async {
+      final result = await debouncer(() async {
         if (query.isEmpty) return <String>[];
         isLoading.value = true;
         apiCalls.value++;
@@ -93,7 +93,7 @@ class _SearchTab extends HookWidget {
       });
       // Not called if a newer search took over, or after dispose.
       result.whenSuccess((found) {
-        results.value = found ?? [];
+        results.value = found;
         isLoading.value = false;
       });
     }
@@ -156,8 +156,9 @@ class _SearchTab extends HookWidget {
           _CodeSnippet(
             'final debouncer = useAsyncDebouncer();\n'
             '\n'
-            'final result = await debouncer\n'
-            '    .callWithResult(() => api.search(query));\n'
+            'final result = await debouncer(\n'
+            '  () => api.search(query),\n'
+            ');\n'
             '// Outdated results never get here.\n'
             'result.whenSuccess(showResults);',
           ),
@@ -316,14 +317,14 @@ class _AsyncTab extends HookWidget {
       keystrokes.value++;
       isLoading.value = true;
 
-      debouncer.callWithResult<String>(() async {
+      debouncer<String>(() async {
         apiCalls.value++;
         await Future.delayed(const Duration(milliseconds: 500));
         return 'Result for "$query"';
       }).then((result) {
         result.when(
           onSuccess: (value) {
-            lastResult.value = value ?? '';
+            lastResult.value = value;
             isLoading.value = false;
           },
           onCancelled: () {
@@ -387,7 +388,7 @@ class _AsyncTab extends HookWidget {
           _CodeSnippet(
             'final debouncer = useAsyncDebouncer(duration: 350.ms);\n'
             '\n'
-            'final result = await debouncer.callWithResult<String>(\n'
+            'final result = await debouncer<String>(\n'
             '  () async => await api.search(query),\n'
             ');\n'
             'result.when(\n'

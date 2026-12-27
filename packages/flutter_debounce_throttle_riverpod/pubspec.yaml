@@ -1,6 +1,6 @@
 name: flutter_debounce_throttle_riverpod
 description: Debounce and throttle in Riverpod notifiers. Search without outdated results, submit once, and cancel waiting calls when the provider is disposed.
-version: 1.0.3
+version: 2.0.0
 homepage: https://github.com/brewkits/flutter_debounce_throttle
 repository: https://github.com/brewkits/flutter_debounce_throttle
 issue_tracker: https://github.com/brewkits/flutter_debounce_throttle/issues
@@ -23,7 +23,7 @@ environment:
 
 dependencies:
   riverpod: ">=2.6.0 <4.0.0"
-  dart_debounce_throttle: ^2.4.7
+  dart_debounce_throttle: ^3.0.0
   meta: ^1.16.0
 
 dev_dependencies:

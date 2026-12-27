@@ -18,7 +18,7 @@ void main() {
       debouncer.call(() async {
         await Future.delayed(const Duration(milliseconds: 10));
         return 42;
-      }).then((r) => result = r);
+      }).then((r) => result = r.value);
 
       expect(result, isNull);
 
@@ -35,34 +35,34 @@ void main() {
         await Future.delayed(const Duration(milliseconds: 10));
         return 1;
       }).then((r) {
-        if (r != null) results.add(r);
+        r.whenSuccess(results.add);
       });
 
       debouncer.call(() async {
         await Future.delayed(const Duration(milliseconds: 10));
         return 2;
       }).then((r) {
-        if (r != null) results.add(r);
+        r.whenSuccess(results.add);
       });
 
       debouncer.call(() async {
         await Future.delayed(const Duration(milliseconds: 10));
         return 3;
       }).then((r) {
-        if (r != null) results.add(r);
+        r.whenSuccess(results.add);
       });
 
       await Future.delayed(const Duration(milliseconds: 100));
       expect(results, [3]);
     });
 
-    testVirtual('returns null for cancelled calls', () async {
+    testVirtual('a cancelled call has no value', () async {
       debouncer = AsyncDebouncer(duration: const Duration(milliseconds: 50));
       int? result1;
       int? result2;
 
-      debouncer.call(() async => 1).then((r) => result1 = r);
-      debouncer.call(() async => 2).then((r) => result2 = r);
+      debouncer.call(() async => 1).then((r) => result1 = r.value);
+      debouncer.call(() async => 2).then((r) => result2 = r.value);
 
       await Future.delayed(const Duration(milliseconds: 100));
 
@@ -90,7 +90,7 @@ void main() {
       debouncer = AsyncDebouncer(duration: const Duration(milliseconds: 50));
       int? result;
 
-      debouncer.call(() async => 42).then((r) => result = r);
+      debouncer.call(() async => 42).then((r) => result = r.value);
       debouncer.cancel();
 
       await Future.delayed(const Duration(milliseconds: 100));
@@ -104,7 +104,7 @@ void main() {
       );
 
       final result = await debouncer.call(() async => 42);
-      expect(result, 42);
+      expect(result.value, 42);
     });
 
     test('debugMode logs messages', () async {
@@ -115,14 +115,14 @@ void main() {
       );
 
       final result = await debouncer.call(() async => 42);
-      expect(result, 42);
+      expect(result.value, 42);
     });
 
     testVirtual('dispose cancels pending operations', () async {
       debouncer = AsyncDebouncer(duration: const Duration(milliseconds: 100));
       int? result;
 
-      debouncer.call(() async => 42).then((r) => result = r);
+      debouncer.call(() async => 42).then((r) => result = r.value);
 
       await Future.delayed(const Duration(milliseconds: 20));
       debouncer.dispose();
@@ -152,7 +152,7 @@ void main() {
       );
 
       final result = await debouncer.call(() async => 'hello');
-      expect(result, 'hello');
+      expect(result.value, 'hello');
     });
 
     test('handles errors in async callback', () async {
@@ -208,7 +208,7 @@ void main() {
     test('returns success result with value', () async {
       debouncer = AsyncDebouncer(duration: const Duration(milliseconds: 50));
 
-      final result = await debouncer.callWithResult(() async => 42);
+      final result = await debouncer.call(() async => 42);
 
       expect(result.isSuccess, true);
       expect(result.isCancelled, false);
@@ -218,7 +218,7 @@ void main() {
     test('returns success result with null value (not cancelled)', () async {
       debouncer = AsyncDebouncer(duration: const Duration(milliseconds: 50));
 
-      final result = await debouncer.callWithResult<int?>(() async => null);
+      final result = await debouncer.call<int?>(() async => null);
 
       expect(result.isSuccess, true);
       expect(result.isCancelled, false);
@@ -231,8 +231,8 @@ void main() {
       DebounceResult<int>? result1;
       DebounceResult<int>? result2;
 
-      debouncer.callWithResult(() async => 1).then((r) => result1 = r);
-      debouncer.callWithResult(() async => 2).then((r) => result2 = r);
+      debouncer.call(() async => 1).then((r) => result1 = r);
+      debouncer.call(() async => 2).then((r) => result2 = r);
 
       await Future.delayed(const Duration(milliseconds: 100));
 
@@ -250,12 +250,10 @@ void main() {
 
       // First call will be cancelled
       debouncer
-          .callWithResult<String?>(() async => 'first')
+          .call<String?>(() async => 'first')
           .then((r) => cancelledResult = r);
       // Second call returns actual null
-      debouncer
-          .callWithResult<String?>(() async => null)
-          .then((r) => nullResult = r);
+      debouncer.call<String?>(() async => null).then((r) => nullResult = r);
 
       await Future.delayed(const Duration(milliseconds: 100));
 
@@ -273,7 +271,7 @@ void main() {
       debouncer = AsyncDebouncer(duration: const Duration(milliseconds: 100));
 
       DebounceResult<int>? result;
-      debouncer.callWithResult(() async => 42).then((r) => result = r);
+      debouncer.call(() async => 42).then((r) => result = r);
 
       await Future.delayed(const Duration(milliseconds: 20));
       debouncer.cancel();
@@ -289,7 +287,7 @@ void main() {
         enabled: false,
       );
 
-      final result = await debouncer.callWithResult(() async => 42);
+      final result = await debouncer.call(() async => 42);
 
       expect(result.isSuccess, true);
       expect(result.value, 42);
@@ -300,7 +298,7 @@ void main() {
 
       expect(
         () async {
-          await debouncer.callWithResult(() async {
+          await debouncer.call(() async {
             throw Exception('Test error');
           });
         },

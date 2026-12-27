@@ -339,16 +339,16 @@ void main() {
         duration: const Duration(milliseconds: 50),
       );
 
-      expect(result, 'data');
+      expect(result.value, 'data');
       provider.dispose();
     });
 
-    test('rapid calls: only last resolves with value, rest return null',
+    test('rapid calls: only last resolves with value, rest are cancelled',
         () async {
       final provider = _TestProvider();
       final ctrl = _controller(provider);
 
-      final futures = <Future<String?>>[];
+      final futures = <Future<DebounceResult<String>>>[];
       for (var i = 0; i < 5; i++) {
         final v = 'result$i';
         futures.add(ctrl.debounceAsync('fetch', () async => v,
@@ -356,23 +356,21 @@ void main() {
       }
 
       final results = await Future.wait(futures);
-      final nonNull = results.where((r) => r != null).toList();
-      expect(nonNull.length, 1);
-      expect(nonNull.first, 'result4');
+      final values = results.where((r) => r.isSuccess).map((r) => r.value);
+      expect(values, ['result4']);
       provider.dispose();
     });
 
-    test('debounceAsyncResult distinguishes null value from cancellation',
-        () async {
+    test('debounceAsync distinguishes null value from cancellation', () async {
       final provider = _TestProvider();
       final ctrl = _controller(provider);
 
-      final f1 = ctrl.debounceAsyncResult<String?>(
+      final f1 = ctrl.debounceAsync<String?>(
         'search',
         () async => null, // legitimate null
         duration: const Duration(milliseconds: 60),
       );
-      final f2 = ctrl.debounceAsyncResult<String?>(
+      final f2 = ctrl.debounceAsync<String?>(
         'search',
         () async => 'data',
         duration: const Duration(milliseconds: 60),
@@ -387,19 +385,45 @@ void main() {
       provider.dispose();
     });
 
-    test('debounceAsyncResult.when() maps to correct branch', () async {
+    test('debounceAsyncResult still works as an alias', () async {
+      final ctrl = EventLimiterController.standalone();
+      // ignore: deprecated_member_use_from_same_package
+      final result = await ctrl.debounceAsyncResult(
+        'fetch',
+        () async => 1,
+        duration: const Duration(milliseconds: 1),
+      );
+      expect(result.value, 1);
+      ctrl.dispose();
+    });
+
+    test('cancelAll cancels, but keeps the controller usable', () async {
+      final ctrl = EventLimiterController.standalone();
+      final cancelled = ctrl.debounceAsync('fetch', () async => 1);
+      ctrl.cancelAll();
+      expect((await cancelled).isCancelled, true);
+      final next = await ctrl.debounceAsync(
+        'fetch',
+        () async => 2,
+        duration: const Duration(milliseconds: 1),
+      );
+      expect(next.value, 2);
+      ctrl.dispose();
+    });
+
+    test('debounceAsync result.when() maps to correct branch', () async {
       final provider = _TestProvider();
       final ctrl = _controller(provider);
       final log = <String>[];
 
-      final result = await ctrl.debounceAsyncResult<List<String>>(
+      final result = await ctrl.debounceAsync<List<String>>(
         'search',
         () async => ['item1', 'item2'],
         duration: const Duration(milliseconds: 50),
       );
 
       result.when(
-        onSuccess: (data) => log.add('loaded:${data?.length}'),
+        onSuccess: (data) => log.add('loaded:${data.length}'),
         onCancelled: () => log.add('cancelled'),
       );
 
@@ -407,7 +431,7 @@ void main() {
       provider.dispose();
     });
 
-    test('cancellation from provider dispose resolves as null', () async {
+    test('cancellation from provider dispose resolves as cancelled', () async {
       final provider = _TestProvider();
       final ctrl = _controller(provider);
 
@@ -420,10 +444,10 @@ void main() {
       provider.dispose(); // cancels pending debounce
 
       final result = await future;
-      expect(result, isNull);
+      expect(result.isCancelled, isTrue);
     });
 
-    test('cancel(id) resolves future as null', () async {
+    test('cancel(id) resolves the future as cancelled', () async {
       final provider = _TestProvider();
       final ctrl = _controller(provider);
 
@@ -435,13 +459,25 @@ void main() {
 
       ctrl.cancel('fetch');
       final result = await future;
-      expect(result, isNull);
+      expect(result.isCancelled, isTrue);
     });
   });
 
   // ─── Async Throttle ───────────────────────────────────────────────────────
 
   group('EventLimiterController — throttleAsync', () {
+    test('reports executed and dropped calls', () async {
+      final ctrl = EventLimiterController.standalone();
+      final gate = Completer<void>();
+      final first = ctrl.throttleAsync('save', () => gate.future);
+      expect((await ctrl.throttleAsync('save', () async {})).isDropped, true);
+      gate.complete();
+      expect((await first).isExecuted, true);
+
+      ctrl.dispose();
+      expect((await ctrl.throttleAsync('save', () async {})).isDropped, true);
+    });
+
     testVirtual('first call executes, concurrent calls are ignored', () async {
       final provider = _TestProvider();
       final ctrl = _controller(provider);
@@ -582,7 +618,7 @@ void main() {
         },
         duration: const Duration(milliseconds: 50),
       ).then((result) {
-        if (result != null) stateUpdated = true;
+        if (result.isSuccess) stateUpdated = true;
       }));
 
       await Future.delayed(const Duration(milliseconds: 60));
@@ -600,13 +636,13 @@ void main() {
       final states = <String>[];
 
       Future<void> onQuery(String query) async {
-        final result = await ctrl.debounceAsyncResult<List<String>>(
+        final result = await ctrl.debounceAsync<List<String>>(
           'query',
           () async => ['item:$query'],
           duration: const Duration(milliseconds: 40),
         );
         result.when(
-          onSuccess: (data) => states.add('Loaded(${data?.length})'),
+          onSuccess: (data) => states.add('Loaded(${data.length})'),
           onCancelled: () => states.add('Idle'),
         );
       }

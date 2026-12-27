@@ -13,8 +13,7 @@ class _SearchViewModel with EventLimiterMixin {
   int cancelledCount = 0;
 
   Future<void> onSearch(String query) async {
-    // debounceAsync returns T? — null means cancelled or actual null result
-    final data = await debounceAsync<List<String>>(
+    final result = await debounceAsync<List<String>>(
       'search',
       () async {
         await Future.delayed(const Duration(milliseconds: 30));
@@ -22,12 +21,13 @@ class _SearchViewModel with EventLimiterMixin {
       },
       duration: const Duration(milliseconds: 50),
     );
-    if (data != null) {
-      results = data;
-      searchCount++;
-    } else {
-      cancelledCount++;
-    }
+    result.when(
+      onSuccess: (data) {
+        results = data;
+        searchCount++;
+      },
+      onCancelled: () => cancelledCount++,
+    );
   }
 
   void dispose() => cancelAll();
@@ -43,7 +43,7 @@ class _BlocLikeController with EventLimiterMixin {
   }
 
   Future<void> onQueryChanged(String query) async {
-    final data = await debounceAsync<List<String>>(
+    final result = await debounceAsync<List<String>>(
       'query',
       () async {
         await Future.delayed(const Duration(milliseconds: 20));
@@ -51,11 +51,10 @@ class _BlocLikeController with EventLimiterMixin {
       },
       duration: const Duration(milliseconds: 40),
     );
-    if (data != null) {
-      emit('Loaded(${data.length})');
-    } else {
-      emit('Idle');
-    }
+    result.when(
+      onSuccess: (data) => emit('Loaded(${data.length})'),
+      onCancelled: () => emit('Idle'),
+    );
   }
 
   void dispose() => cancelAll();

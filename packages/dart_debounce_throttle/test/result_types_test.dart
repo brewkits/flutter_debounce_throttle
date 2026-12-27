@@ -182,7 +182,7 @@ void main() {
     });
 
     test('success() with null value is not cancelled', () {
-      final r = DebounceResult<String>.success(null);
+      final r = DebounceResult<String?>.success(null);
       expect(r.isSuccess, true);
       expect(r.isCancelled, false);
       expect(r.value, null);
@@ -228,7 +228,7 @@ void main() {
         final log = <String>[];
 
         DebounceResult.success(['result1', 'result2']).when(
-          onSuccess: (data) => log.add('emit(SearchLoaded(${data?.length}))'),
+          onSuccess: (data) => log.add('emit(SearchLoaded(${data.length}))'),
           onCancelled: () => log.add('emit(SearchIdle)'),
         );
         expect(log, ['emit(SearchLoaded(2))']);
@@ -298,7 +298,7 @@ void main() {
         );
         final log = <String>[];
 
-        final result = await debouncer.callWithResult(() async => 'data');
+        final result = await debouncer.call(() async => 'data');
         result.when(
           onSuccess: (v) => log.add('success:$v'),
           onCancelled: () => log.add('cancelled'),
@@ -315,8 +315,8 @@ void main() {
         final log = <String>[];
 
         // First call gets cancelled by the second.
-        final f1 = debouncer.callWithResult(() async => 'first');
-        final f2 = debouncer.callWithResult(() async => 'second');
+        final f1 = debouncer.call(() async => 'first');
+        final f2 = debouncer.call(() async => 'second');
 
         (await f1).when(
           onSuccess: (v) => log.add('f1:$v'),

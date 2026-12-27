@@ -1,111 +1,88 @@
 # Migration Guide
 
-How to migrate from other libraries to `flutter_debounce_throttle`.
+How to upgrade from 2.x, and how to switch from other libraries.
+
+- [From 2.x to 3.0](#from-2x-to-30)
+- [From `easy_debounce`](#from-easy_debounce)
+- [From a manual `Timer`](#from-manual-timer)
+- [From `rxdart`](#from-rxdart)
+- [From a custom throttle](#from-custom-throttle-implementation)
+
+---
+
+## From 2.x to 3.0
+
+Upgrade to 2.4.7 first: it fixes bugs without breaking the API. Then:
+
+### 1. Look for `== null` after an async debounce
+
+This is the one change the compiler may not stop you at. A cancelled call used to return `null`; now it returns a result object. **A check such as `if (result == null)` still compiles, but is never true.** The analyzer reports it as `unnecessary_null_comparison`, so run `dart analyze` and fix every such warning.
+
+```dart no-check
+// 2.x
+final users = await debounceAsync('search', () => api.search(text));
+if (users == null) return;
+show(users);
+
+// 3.0
+final result = await debounceAsync('search', () => api.search(text));
+result.whenSuccess(show);
+```
+
+This applies to `AsyncDebouncer.call()`, `EventLimiterMixin.debounceAsync()`, `EventLimiterController.debounceAsync()` (Riverpod) and `useAsyncDebouncer`. `callWithResult()` and `debounceAsyncResult()` do the same as before and are deprecated.
+
+### 2. Decide what happens to errors
+
+Errors without a handler used to disappear. Now they are uncaught errors, which Flutter reports through `PlatformDispatcher.onError`. You may see errors in your crash reports that were always there.
+
+To handle them yourself, pass `onError` to `Debouncer`, `DebouncedQueryBuilder`, `AsyncThrottledCallbackBuilder`, `ConcurrentAsyncThrottledBuilder`, `AsyncDebouncedTextController` or the stream listener.
+
+**On a server this matters more:** an uncaught error ends a plain Dart program. Pass `onError` to each `Debouncer`, or start the server inside `runZonedGuarded`.
+
+### 3. In the mixin, call `disposeLimiters()`
+
+`cancelAll()` still works, but a call that arrives later starts a new timer on the disposed object. `disposeLimiters()` ignores such calls.
+
+### 4. Rate limits in Redis
+
+```yaml
+dependencies:
+  dart_debounce_throttle: ^3.0.0
+  dart_debounce_throttle_redis: ^1.0.0
+```
+
+| 2.x | 3.0 |
+| :--- | :--- |
+| `import '.../rate_limiter_stores/redis_store.dart'` | `import 'package:dart_debounce_throttle_redis/dart_debounce_throttle_redis.dart'` |
+| `RedisRateLimiterStore(ttl: ...)` | Not needed: keys expire when the bucket would be full |
+| `RedisRateLimiterStore(onError: ...)` | `DistributedRateLimiter(onError: ...)` |
+| Throwing from `onError` to reject calls | `onStoreFailure: StoreFailurePolicy.deny` |
+| `DistributedRateLimiter.dispose()` | `reset()`, but only if you want to fill the bucket for all servers |
+| `isHealthy()`, `getKeyCount()`, `clearAll()` | Send the command through your Redis connection |
+| `MemcachedRateLimiterStore` | Removed. Implement `AsyncRateLimiterStore` with check-and-set |
+
+Existing keys are read as they are. While servers with 2.x and 3.0 run side by side, the limit is as loose as in 2.x.
+
+**Your own store** needs one atomic `tryAcquire` instead of `fetchState` and `saveState`. `RateLimitRequest.apply` does the calculation; the API docs of `AsyncRateLimiterStore` show an example with a database lock. Errors of your store used to reach the caller of `tryAcquire()`. Now the limiter allows the call, unless you choose `deny`.
+
+### 5. Renamed and removed
+
+| 2.x | 3.0 |
+| :--- | :--- |
+| `AsyncDebouncer.run()`, `BatchThrottler.add()` | `call()` |
+| `cancelLimiter(id)`, `cancelAllLimiters()` | `cancel(id)`, `cancelAll()` |
+| `AsyncDebouncedCallbackBuilder` | `DebouncedQueryBuilder` |
+| `DistributedRateLimiter(useEpochTime: ...)` | Delete the argument |
+| `ThrottledCallback`, `DebouncedCallback` | `ThrottledBuilder`, `DebouncedBuilder` (the old ones work until 4.0) |
+| `AsyncThrottledCallback` | `AsyncThrottledBuilder` (works until 4.0) |
+| `AsyncDebouncedCallback` | `DebouncedQueryBuilder` (works until 4.0) |
+| `ThrottledTapWidget`, `DebouncedTapWidget` | `ThrottledGestureDetector`, `DebouncedBuilder` (work until 4.0) |
 
 ---
 
 ## From `easy_debounce`
 
-### API Changes
-
-#### 1. Basic Debounce
-
-**easy_debounce:**
-```dart no-check
-import 'package:easy_debounce/easy_debounce.dart';
-
-EasyDebounce.debounce(
-  'my-debouncer',
-  Duration(milliseconds: 500),
-  () => print('Debounced!'),
-);
-
-// Cancel
-EasyDebounce.cancel('my-debouncer');
-```
-
-**flutter_debounce_throttle:**
-```dart
-import 'package:flutter_debounce_throttle/flutter_debounce_throttle.dart';
-
-// Option 1: Mixin (Recommended)
-class MyController with ChangeNotifier, EventLimiterMixin {
-  void onSearch() {
-    debounce('my-debouncer', () => print('Debounced!'),
-      duration: Duration(milliseconds: 500));
-  }
-
-  @override
-  void dispose() {
-    cancel('my-debouncer'); // or cancelAll()
-    super.dispose();
-  }
-}
-```
-
-```dart
-// Option 2: Debouncer directly
-final debouncer = Debouncer(duration: Duration(milliseconds: 500));
-debouncer.call(() => print('Debounced!'));
-debouncer.dispose();
-```
-
-#### 2. Async Debounce
-
-**easy_debounce:**
-```dart no-check
-// No direct async support
-EasyDebounce.debounce(
-  'search',
-  Duration(milliseconds: 500),
-  () async {
-    final results = await api.search(query);
-    // Manual result handling
-  },
-);
-```
-
-**flutter_debounce_throttle:**
-```dart
-// Option 1: Mixin (Recommended)
-class SearchController with EventLimiterMixin {
-  void updateResults(List<User> users) {/* ... */}
-
-  Future<void> onSearch(String query) async {
-    final results = await debounceAsync(
-      'search',
-      () => api.search(query),
-      duration: Duration(milliseconds: 500),
-    );
-
-    if (results != null) {
-      // null means cancelled — stale request discarded automatically
-      updateResults(results);
-    }
-  }
-}
-```
-
-```dart
-// Option 2: AsyncDebouncer
-final debouncer = AsyncDebouncer(duration: Duration(milliseconds: 500));
-final results = await debouncer(() async => api.search(query));
-if (results != null) {
-  showUsers(results);
-}
-```
-
-### Benefits of Switching
-
-| Feature | easy_debounce | flutter_debounce_throttle |
-|---------|---------------|---------------------------|
-| Async support | ❌ | ✅ Outdated results are ignored |
-| Type safety | ⚠️ String ID only | ✅ Generic types |
-| Clean-up | ❌ `cancel(id)` | ✅ Automatic in widgets, `cancelAll()` in the mixin |
-| Loading state | ❌ | ✅ Built-in |
-| Stream support | ❌ | ✅ |
-| Hooks support | ❌ | ✅ |
-| Server-side | ❌ | ✅ Pure Dart |
+See [Coming from `easy_debounce`](docs/FROM_EASY_DEBOUNCE.md).
 
 ---
 
@@ -182,7 +159,7 @@ class SearchController with ChangeNotifier, EventLimiterMixin {
 
   @override
   void dispose() {
-    cancelAll(); // One line cleans up everything
+    disposeLimiters(); // One line cleans up everything
     super.dispose();
   }
 }
@@ -252,16 +229,17 @@ class SearchBloc with ChangeNotifier, EventLimiterMixin {
       duration: Duration(milliseconds: 500),
     );
 
-    if (result != null) {
-      results = result;
+    // Not called if a newer search took over: that one is still loading.
+    result.whenSuccess((users) {
+      results = users;
       isLoading = false;
       notifyListeners();
-    }
+    });
   }
 
   @override
   void dispose() {
-    cancelAll();
+    disposeLimiters();
     super.dispose();
   }
 }
@@ -361,7 +339,7 @@ ThrottledBuilder(
 
 ```yaml
 dependencies:
-  flutter_debounce_throttle: ^2.4.7
+  flutter_debounce_throttle: ^3.0.0
 ```
 
 ### Step 2: Update imports
@@ -389,7 +367,7 @@ class MyController extends ChangeNotifier
 
   @override
   void dispose() {
-    cancelAll(); // Add this line
+    disposeLimiters(); // Add this line
     super.dispose();
   }
 }
@@ -437,7 +415,7 @@ debouncer.call(() {
 ```dart no-check
 @override
 void dispose() {
-  cancelAll(); // Required!
+  disposeLimiters(); // Required!
   super.dispose();
 }
 ```

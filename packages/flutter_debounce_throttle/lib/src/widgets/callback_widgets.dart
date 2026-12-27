@@ -3,12 +3,14 @@
 import 'dart:async';
 
 // Needed for InkWell. Newer Flutter versions deprecate this library in favour of
-// package:material_ui, which older supported versions cannot use.
+// package:material_ui. Do not switch yet: an InkWell from there fails with "No
+// Material widget found" in every app that still uses flutter/material.dart.
 // ignore: deprecated_member_use
 import 'package:flutter/material.dart';
 import 'package:dart_debounce_throttle/dart_debounce_throttle.dart';
 
-/// Throttled callback wrapper. Used by BaseButton. Prefer ThrottledInkWell for tap events.
+/// Throttled callback wrapper. Prefer ThrottledInkWell for tap events.
+@Deprecated('Use ThrottledBuilder instead. Will be removed in 4.0.0')
 class ThrottledCallback extends StatefulWidget {
   final VoidCallback? onPressed;
   final Duration? duration;
@@ -315,6 +317,8 @@ class _AsyncDebouncedBuilderState extends State<AsyncDebouncedBuilder> {
 }
 
 /// Async debounced callback wrapper with auto-cancel for search/autocomplete.
+@Deprecated(
+    'Use DebouncedQueryBuilder instead, or DebouncedBuilder without async work. Will be removed in 4.0.0')
 class AsyncDebouncedCallback extends StatefulWidget {
   final void Function(String)? onChanged;
   final Duration? duration;
@@ -462,8 +466,7 @@ class _DebouncedQueryBuilderState<T> extends State<DebouncedQueryBuilder<T>> {
     }
 
     try {
-      final result =
-          await _debouncer.callWithResult(() => widget.onQuery!(text));
+      final result = await _debouncer.call(() => widget.onQuery!(text));
 
       // Cancelled calls keep the loading state: a newer call owns it now.
       if (result.isSuccess && mounted) {
@@ -474,7 +477,9 @@ class _DebouncedQueryBuilderState<T> extends State<DebouncedQueryBuilder<T>> {
       if (mounted) {
         setState(() => _isLoading = false);
       }
-      widget.onError?.call(error, stackTrace);
+      // Without a handler it is an uncaught error, not a silent one.
+      if (widget.onError == null) rethrow;
+      widget.onError!(error, stackTrace);
     }
   }
 
@@ -488,11 +493,8 @@ class _DebouncedQueryBuilderState<T> extends State<DebouncedQueryBuilder<T>> {
   }
 }
 
-/// Alias for backward compatibility.
-@Deprecated('Use DebouncedQueryBuilder instead. Will be removed in 3.0.0')
-typedef AsyncDebouncedCallbackBuilder<T> = DebouncedQueryBuilder<T>;
-
 /// Async callback wrapper. Locks until Future completes (for form submit).
+@Deprecated('Use AsyncThrottledBuilder instead. Will be removed in 4.0.0')
 class AsyncThrottledCallback extends StatefulWidget {
   final Future<void> Function()? onPressed;
   final Duration? maxDuration;
@@ -645,7 +647,9 @@ class _AsyncThrottledCallbackBuilderState
       widget.onSuccess?.call();
     } catch (error, stackTrace) {
       _finishRun(runId);
-      widget.onError?.call(error, stackTrace);
+      // Without a handler it is an uncaught error, not a silent one.
+      if (widget.onError == null) rethrow;
+      widget.onError!(error, stackTrace);
     }
   }
 
@@ -788,7 +792,9 @@ class _ConcurrentAsyncThrottledBuilderState
           _pendingCount = _throttler.pendingCount;
         });
       }
-      widget.onError?.call(error, stackTrace);
+      // Without a handler it is an uncaught error, not a silent one.
+      if (widget.onError == null) rethrow;
+      widget.onError!(error, stackTrace);
     }
   }
 
@@ -804,6 +810,7 @@ class _ConcurrentAsyncThrottledBuilderState
 }
 
 /// Debounced callback wrapper.
+@Deprecated('Use DebouncedBuilder instead. Will be removed in 4.0.0')
 class DebouncedCallback extends StatefulWidget {
   final VoidCallback? onChanged;
   final Duration? duration;
@@ -931,6 +938,7 @@ class _ThrottledInkWellState extends State<ThrottledInkWell> {
 }
 
 /// Throttled tap without ripple.
+@Deprecated('Use ThrottledGestureDetector instead. Will be removed in 4.0.0')
 class ThrottledTapWidget extends StatefulWidget {
   final VoidCallback? onTap;
   final Widget child;
@@ -983,6 +991,8 @@ class _ThrottledTapWidgetState extends State<ThrottledTapWidget> {
 }
 
 /// Debounced tap (waits until user stops).
+@Deprecated(
+    'Use DebouncedBuilder with a GestureDetector instead. Will be removed in 4.0.0')
 class DebouncedTapWidget extends StatefulWidget {
   final VoidCallback? onTap;
   final Widget child;

@@ -22,7 +22,7 @@ What each option does, so you can pick the smallest one that fits. Package versi
 | Token bucket rate limiter, batching | ✅ | ❌ | `buffer` operators | ❌ |
 | General stream operators | ❌ | ❌ | ✅ | ❌ |
 
-Limiters that you create yourself (`Debouncer()`, `EventLimiterMixin`) still need `dispose()` or `cancelAll()`. Only the widgets, the hooks and the Riverpod controller clean up on their own.
+Limiters that you create yourself (`Debouncer()`, `EventLimiterMixin`) still need `dispose()` or `disposeLimiters()`. Only the widgets, the hooks and the Riverpod controller clean up on their own.
 
 ## A debounced search, side by side
 
@@ -92,6 +92,5 @@ DebouncedQueryBuilder<List<User>>(
 
 - Your app already uses `rxdart` everywhere: `debounceTime` and `switchMap` do the job.
 - You debounce a single callback: a `Timer` is ten lines and has no dependency.
-- You need a strict limit across several servers: use one atomic command in the database, for example the [Lua script example](../example/server_demo/redis_rate_limiter/). `DistributedRateLimiter` reads and writes in two steps, so servers that act at the same moment can let extra requests through.
 
 See the [migration guide](../MIGRATION_GUIDE.md) for step-by-step changes.

@@ -134,7 +134,7 @@ class SearchNotifier extends Notifier<SearchState> {
   }
 
   Future<void> search(String query) async {
-    final result = await _limiter.debounceAsyncResult(
+    final result = await _limiter.debounceAsync(
       'search',
       () async {
         if (query.isEmpty) return <String>[];
@@ -314,7 +314,7 @@ class SearchNotifier extends Notifier<SearchState> {
   }
 
   Future<void> search(String query) async {
-    final result = await _limiter.debounceAsyncResult(
+    final result = await _limiter.debounceAsync(
       'search',
       () => api.search(query),
     );
@@ -581,7 +581,7 @@ class AutoDisposeSearchNotifier extends Notifier<SearchState> {
     if (query.isEmpty) return _limiter.cancel('auto-search');
     _log.addLog('"$query": waiting 800ms');
 
-    final result = await _limiter.debounceAsyncResult(
+    final result = await _limiter.debounceAsync(
       'auto-search',
       () async => _log.addLog('"$query": API called'),
       duration: const Duration(milliseconds: 800),

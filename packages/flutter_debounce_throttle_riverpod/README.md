@@ -34,7 +34,7 @@ class SearchNotifier extends Notifier<SearchState> {
   }
 
   Future<void> onSearch(String query) async {
-    final result = await _limiter.debounceAsyncResult(
+    final result = await _limiter.debounceAsync(
       'search',
       () => api.search(query),
     );
@@ -55,8 +55,7 @@ It works the same with `@riverpod` classes and `AsyncNotifier`.
 | Method | Use it to |
 | :--- | :--- |
 | `debounce`, `throttle` | Limit a synchronous action |
-| `debounceAsyncResult` | Search: only the last request counts, and you see which were cancelled |
-| `debounceAsync` | The same, with `null` for a cancelled call |
+| `debounceAsync` | Search: only the last request counts, and you see which were cancelled |
 | `throttleAsync` | Submit: locked until the request ends |
 | `cancel(id)`, `cancelAll()` | Stop waiting calls |
 
@@ -70,6 +69,7 @@ Each ID has its own limiter, so one controller serves a whole notifier.
 | `flutter_hooks` | [`flutter_debounce_throttle_hooks`](https://pub.dev/packages/flutter_debounce_throttle_hooks) | `useDebouncer`, `useAsyncThrottler`, `useDebouncedValue` and more |
 | Riverpod 2.6 and 3 | **`flutter_debounce_throttle_riverpod`** (this one) | `ref.eventLimiter()`, disposed with the provider |
 | Servers, CLI, shared code | [`dart_debounce_throttle`](https://pub.dev/packages/dart_debounce_throttle) | Pure Dart: rate limiting, batching, async concurrency |
+| Servers with Redis | [`dart_debounce_throttle_redis`](https://pub.dev/packages/dart_debounce_throttle_redis) | One rate limit for all servers, enforced atomically |
 
 ## Tested
 
@@ -83,7 +83,8 @@ Each ID has its own limiter, so one controller serves a whole notifier.
 | :--- | :--- |
 | 📖 [API reference](https://github.com/brewkits/flutter_debounce_throttle/blob/main/docs/API_REFERENCE.md) | Every class, widget and option |
 | 🧭 [Best practices](https://github.com/brewkits/flutter_debounce_throttle/blob/main/docs/BEST_PRACTICES.md) | Choosing a mode, cleaning up, limits across servers |
-| 🔁 [Migration guide](https://github.com/brewkits/flutter_debounce_throttle/blob/main/MIGRATION_GUIDE.md) | From `easy_debounce`, `rxdart` or a `Timer` |
+| 🔁 [Migration guide](https://github.com/brewkits/flutter_debounce_throttle/blob/main/MIGRATION_GUIDE.md) | From 2.x, `rxdart` or a `Timer` |
+| 🚚 [Coming from `easy_debounce`](https://github.com/brewkits/flutter_debounce_throttle/blob/main/docs/FROM_EASY_DEBOUNCE.md) | Every call and its counterpart here |
 | ❓ [FAQ](https://github.com/brewkits/flutter_debounce_throttle/blob/main/FAQ.md) | Short answers to common questions |
 | 🎮 [Example app](https://github.com/brewkits/flutter_debounce_throttle/tree/main/example) | All features, on mobile and web |
 

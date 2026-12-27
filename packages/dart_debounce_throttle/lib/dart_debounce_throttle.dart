@@ -29,8 +29,7 @@
 // ```dart
 // final asyncDebouncer = AsyncDebouncer(duration: Duration(milliseconds: 300));
 // final result = await asyncDebouncer.call(() async => await searchApi(query));
-// if (result == null) return; // Cancelled by newer call
-// updateResults(result);
+// result.whenSuccess(updateResults); // Not called if a newer call took over
 // ```
 //
 // **Server-side batching:**
@@ -38,11 +37,13 @@
 // final batcher = BatchThrottler(
 //   duration: Duration(seconds: 1),
 //   onBatchExecute: (actions) async {
-//     final logs = actions.map((a) => a()).toList();
+//     for (final action in actions) {
+//       action(); // fills `logs`
+//     }
 //     await database.insertAll(logs);
 //   },
 // );
-// batcher.add(() => 'User logged in');
+// batcher(() => logs.add('User logged in'));
 // ```
 //
 // ============================================================================
@@ -57,6 +58,7 @@
 //
 // **Async Controllers:**
 // - AsyncThrottler: Lock-based async throttle
+// - EventLimiterGroup: All of the above, looked up by ID
 // - AsyncDebouncer: Debounce with auto-cancel for async operations
 // - ConcurrentAsyncThrottler: Advanced async with drop/enqueue/replace/keepLatest modes
 //
@@ -83,6 +85,9 @@ export 'src/async_debouncer.dart';
 export 'src/async_throttler.dart';
 export 'src/concurrent_async_throttler.dart';
 export 'src/throttler_result.dart';
+
+// Limiters by ID
+export 'src/event_limiter_group.dart';
 
 // Utilities
 export 'src/batch_throttler.dart';

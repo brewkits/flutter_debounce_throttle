@@ -1,3 +1,7 @@
+## 3.0.0
+
+- **Breaking:** the limiters come from `dart_debounce_throttle` 3.0.0. The debouncer of `useAsyncDebouncer` returns a `DebounceResult`, and the throttler of `useAsyncThrottler` a `ThrottlerResult`. See the [migration guide](https://github.com/brewkits/flutter_debounce_throttle/blob/main/MIGRATION_GUIDE.md#from-2x-to-30).
+
 ## 2.4.7
 
 ### Fixed

@@ -1,107 +1,48 @@
 // Pure Dart - no Flutter dependencies.
 //
-// Distributed rate limiter using async storage (Redis, Memcached, databases).
+// Token bucket rate limiter with shared state.
 
 import 'dart:async';
-import 'dart:math' as math;
 
 import 'logger.dart';
 import 'rate_limiter_store.dart';
 
-/// Distributed rate limiter for server-side applications.
+/// What a [DistributedRateLimiter] answers while its storage does not work.
+enum StoreFailurePolicy {
+  /// Allow the call ("fail open"): an outage of the storage does not take your
+  /// service down, but nothing is limited until it is back.
+  allow,
+
+  /// Reject the call ("fail closed"): the limit always holds, but an outage of
+  /// the storage blocks every call.
+  deny,
+}
+
+/// Token bucket rate limiter that shares its state between servers.
 ///
-/// Unlike [RateLimiter] which runs synchronously in-memory, this limiter
-/// is fully asynchronous and stores state in external storage (Redis, Memcached, etc).
-/// This enables rate limiting across multiple server instances.
-///
-/// **Use cases:**
-/// - API rate limiting across multiple backend servers
-/// - Multi-tenant SaaS rate limiting by user/org
-/// - Distributed microservices rate limiting
-/// - Cloud functions rate limiting
-///
-/// **Example (Basic usage with async in-memory store):**
 /// ```dart
-/// final store = AsyncInMemoryRateLimiterStore();
 /// final limiter = DistributedRateLimiter(
-///   key: 'user-123',
-///   store: store,
+///   key: 'user:$userId',
+///   store: store, // One store for all limiters.
 ///   maxTokens: 100,
 ///   refillRate: 10,
 ///   refillInterval: Duration(seconds: 1),
 /// );
 ///
-/// if (await limiter.tryAcquire()) {
-///   await processRequest();
-/// } else {
-///   throw RateLimitExceededException();
+/// if (!await limiter.tryAcquire()) {
+///   return Response(429);
 /// }
 /// ```
 ///
-/// **Example (Production with Redis):**
-/// ```dart
-/// import 'package:redis/redis.dart';
-/// import 'package:dart_debounce_throttle/src/rate_limiter_stores/redis_store.dart';
-///
-/// // Setup Redis connection
-/// final redisConn = RedisConnection();
-/// final redis = await redisConn.connect('localhost', 6379);
-/// final store = RedisRateLimiterStore(
-///   redis: redis,
-///   keyPrefix: 'api:ratelimit:',
-///   ttl: Duration(hours: 1),
-/// );
-///
-/// // Rate limiter for API endpoint
-/// Future<Response> handleApiRequest(String userId) async {
-///   final limiter = DistributedRateLimiter(
-///     key: 'user:$userId',
-///     store: store,
-///     maxTokens: 1000,         // Burst capacity
-///     refillRate: 100,         // 100 requests per second sustained
-///     refillInterval: Duration(seconds: 1),
-///     name: 'api-limiter',
-///     debugMode: true,
-///   );
-///
-///   if (!await limiter.tryAcquire()) {
-///     return Response.tooManyRequests(
-///       retryAfter: await limiter.timeUntilNextToken,
-///     );
-///   }
-///
-///   return await processRequest();
-/// }
-/// ```
-///
-/// **Example (Middleware for Dart Frog):**
-/// ```dart
-/// Handler rateLimitMiddleware(Handler handler) {
-///   final store = RedisRateLimiterStore(...);
-///
-///   return (context) async {
-///     final userId = context.read<User>().id;
-///     final limiter = DistributedRateLimiter(
-///       key: 'user:$userId',
-///       store: store,
-///       maxTokens: 100,
-///       refillRate: 10,
-///       refillInterval: Duration(seconds: 1),
-///     );
-///
-///     if (!await limiter.tryAcquire()) {
-///       return Response(statusCode: HttpStatus.tooManyRequests);
-///     }
-///
-///     return handler(context);
-///   };
-/// }
-/// ```
+/// The object is cheap: create one per request with the key of the user, or
+/// whatever you want to limit. The limit is as strict as the [store]; see
+/// [AsyncRateLimiterStore]. For Redis use the package
+/// `dart_debounce_throttle_redis`, and for a single process `RateLimiter`.
 class DistributedRateLimiter with EventLimiterLogging {
-  /// Unique identifier for this rate limiter (e.g., user ID, IP, API key).
+  /// Identifies the bucket, for example by user ID, IP address or API key.
   final String key;
 
-  /// Storage backend for persisting token state.
+  /// Where the buckets are kept.
   final AsyncRateLimiterStore store;
 
   /// Maximum tokens in the bucket (burst capacity).
@@ -116,35 +57,29 @@ class DistributedRateLimiter with EventLimiterLogging {
   /// Whether rate limiting is enabled. If false, all calls succeed.
   final bool enabled;
 
+  /// What to answer when the [store] fails or does not answer in time.
+  final StoreFailurePolicy onStoreFailure;
+
+  /// How long to wait for the [store] before treating it as failed.
+  ///
+  /// Null waits forever. Some clients never answer once their connection is
+  /// lost, so keep a limit if your calls must not hang with them.
+  final Duration? storeTimeout;
+
+  /// Called with every error of the [store], including timeouts. Failures are
+  /// also sent to the global logger at error level.
+  final void Function(Object error, StackTrace stackTrace)? onError;
+
   @override
   final bool debugMode;
 
   @override
   final String? name;
 
-  /// Callback for metrics tracking.
+  /// Called after each [tryAcquire].
   final void Function(int tokensRemaining, bool acquired)? onMetrics;
 
-  /// No longer has any effect: epoch time is always used.
-  ///
-  /// Passing false used to switch rate limiting off without any warning.
-  @Deprecated('Has no effect. Will be removed in 3.0.0.')
-  final bool useEpochTime;
-
-  /// Internal locks to prevent race conditions on the same key within this process.
-  static final Map<String, Future<void>> _locks = {};
-
-  /// Creates a distributed rate limiter.
-  ///
-  /// - [key]: Unique identifier (e.g., "user-123", "ip-192.168.1.1")
-  /// - [store]: Storage backend (Redis, Memcached, etc)
-  /// - [maxTokens]: Maximum tokens (burst capacity). Must be > 0.
-  /// - [refillRate]: Tokens added per interval. Defaults to 1.
-  /// - [refillInterval]: How often tokens refill. Defaults to 1 second.
-  /// - [enabled]: If false, all calls succeed without consuming tokens.
-  /// - [debugMode]: Enable debug logging.
-  /// - [name]: Optional name for logging.
-  /// - [onMetrics]: Callback fired on each acquire attempt.
+  /// Creates a limiter for the bucket called [key].
   DistributedRateLimiter({
     required this.key,
     required this.store,
@@ -152,69 +87,21 @@ class DistributedRateLimiter with EventLimiterLogging {
     this.refillRate = 1,
     this.refillInterval = const Duration(seconds: 1),
     this.enabled = true,
+    this.onStoreFailure = StoreFailurePolicy.allow,
+    this.storeTimeout = const Duration(seconds: 1),
+    this.onError,
     this.debugMode = false,
     this.name,
     this.onMetrics,
-    @Deprecated('Has no effect. Will be removed in 3.0.0.')
-    this.useEpochTime = true,
   })  : assert(key.isNotEmpty, 'key cannot be empty'),
         assert(maxTokens > 0, 'maxTokens must be positive'),
-        assert(refillRate > 0, 'refillRate must be positive');
+        assert(refillRate > 0, 'refillRate must be positive'),
+        assert(
+            refillInterval > Duration.zero, 'refillInterval must be positive');
 
-  /// Get current time in microseconds.
-  int _nowMicroseconds() => DateTime.now().microsecondsSinceEpoch;
-
-  /// Refill tokens based on elapsed time since last refill.
+  /// Takes [tokens] tokens. Returns false if there are not enough.
   ///
-  /// Returns new [RateLimiterState] with updated tokens and timestamp.
-  RateLimiterState _calculateRefill(RateLimiterState currentState) {
-    final nowMicros = _nowMicroseconds();
-    final lastRefillMicros = currentState.lastRefillMicroseconds;
-
-    // First time initialization
-    if (lastRefillMicros == 0) {
-      debugLog(
-          'First access for key "$key", initializing with $maxTokens tokens');
-      return RateLimiterState(
-        tokens: maxTokens.toDouble(),
-        lastRefillMicroseconds: nowMicros,
-      );
-    }
-
-    final elapsedMicros = nowMicros - lastRefillMicros;
-    if (elapsedMicros < 0) {
-      // Clock went backwards (should never happen with epoch time)
-      debugLog('WARNING: Clock went backwards! Using current state.');
-      return currentState;
-    }
-
-    final intervalsElapsed = elapsedMicros / refillInterval.inMicroseconds;
-    final tokensToAdd = intervalsElapsed * refillRate;
-
-    if (tokensToAdd > 0) {
-      final newTokens =
-          math.min(maxTokens.toDouble(), currentState.tokens + tokensToAdd);
-      debugLog(
-          'Refilled ${tokensToAdd.toStringAsFixed(2)} tokens for key "$key", '
-          'now at ${newTokens.toStringAsFixed(2)}');
-      return RateLimiterState(
-        tokens: newTokens,
-        lastRefillMicroseconds: nowMicros,
-      );
-    }
-
-    return currentState;
-  }
-
-  /// Try to acquire [tokens] tokens. Returns true if successful.
-  ///
-  /// This is the main method for checking rate limits.
-  /// It fetches state from storage, calculates refill, attempts acquisition,
-  /// and saves the new state back.
-  ///
-  /// **Thread safety:** This implementation uses process-level locking for the same [key]
-  /// to prevent race conditions within a single instance. For multi-server atomicity,
-  /// ensure your [store] implementation uses atomic operations (e.g., Redis Lua).
+  /// If the [store] fails, [onStoreFailure] decides.
   ///
   /// Throws a [RangeError] if [tokens] is negative.
   Future<bool> tryAcquire([int tokens = 1]) async {
@@ -225,52 +112,42 @@ class DistributedRateLimiter with EventLimiterLogging {
       return true;
     }
 
-    // 1. Synchronize access to this key within the process
-    final previousLock = _locks[key] ?? Future.value();
-    final completer = Completer<void>();
-    _locks[key] = completer.future;
+    final result = await _ask(tokens);
+    debugLog('${result.acquired ? 'Acquired' : 'Failed to acquire'} $tokens '
+        'token(s) for key "$key", '
+        '${result.remainingTokens.toStringAsFixed(2)} remaining');
+    onMetrics?.call(result.remainingTokens.floor(), result.acquired);
+    return result.acquired;
+  }
 
-    await previousLock;
-
+  Future<RateLimitResult> _ask(int tokens) async {
     try {
-      // 2. Fetch current state from store
-      final currentState = await store.fetchState(key);
-
-      // 3. Calculate refill
-      final refilledState = _calculateRefill(currentState);
-
-      // 4. Check if enough tokens
-      if (refilledState.tokens >= tokens) {
-        // 5. Consume tokens and save
-        final newState = RateLimiterState(
-          tokens: refilledState.tokens - tokens,
-          lastRefillMicroseconds: refilledState.lastRefillMicroseconds,
+      final answer = store.tryAcquire(RateLimitRequest(
+        key: key,
+        tokens: tokens,
+        maxTokens: maxTokens,
+        refillRate: refillRate,
+        refillInterval: refillInterval,
+      ));
+      final limit = storeTimeout;
+      return await (limit == null ? answer : answer.timeout(limit));
+    } catch (e, stackTrace) {
+      if (EventLimiterLogger.isEnabled) {
+        EventLimiterLogger.error(
+          'Rate limiter storage failed for key "$key": $e',
+          name: name ?? 'DistributedRateLimiter',
         );
-
-        await store.saveState(key, newState);
-
-        debugLog('Acquired $tokens token(s) for key "$key", '
-            '${newState.tokens.toStringAsFixed(2)} remaining');
-        onMetrics?.call(newState.tokens.floor(), true);
-        return true;
       }
-
-      debugLog('Failed to acquire $tokens token(s) for key "$key", '
-          'only ${refilledState.tokens.toStringAsFixed(2)} available');
-      onMetrics?.call(refilledState.tokens.floor(), false);
-      return false;
-    } finally {
-      // Release lock and clean up map
-      if (_locks[key] == completer.future) {
-        _locks.remove(key);
-      }
-      completer.complete();
+      onError?.call(e, stackTrace);
+      final allow = onStoreFailure == StoreFailurePolicy.allow;
+      return RateLimitResult(
+        acquired: allow,
+        remainingTokens: allow ? maxTokens.toDouble() : 0,
+      );
     }
   }
 
-  /// Execute async [callback] if token is available, otherwise return null.
-  ///
-  /// Returns the callback result or null if rate limited.
+  /// Execute async [callback] if a token is available, otherwise return null.
   Future<T?> callAsync<T>(Future<T> Function() callback,
       [int tokens = 1]) async {
     if (await tryAcquire(tokens)) {
@@ -279,53 +156,37 @@ class DistributedRateLimiter with EventLimiterLogging {
     return null;
   }
 
-  /// Get current available tokens (rounded down).
-  Future<int> get availableTokens async {
-    final currentState = await store.fetchState(key);
-    final refilledState = _calculateRefill(currentState);
-    return refilledState.tokens.floor();
-  }
+  /// Get current available tokens (rounded down). Takes none.
+  Future<int> get availableTokens async =>
+      (await _ask(0)).remainingTokens.floor();
 
-  /// Whether at least one token is available.
-  Future<bool> get canAcquire async {
-    final currentState = await store.fetchState(key);
-    final refilledState = _calculateRefill(currentState);
-    return refilledState.tokens >= 1;
-  }
-
-  /// Time until next token is available.
+  /// Whether at least one token is available. Takes none.
   ///
-  /// Returns [Duration.zero] if tokens are already available.
+  /// Another call may take it before you do; use [tryAcquire] to decide.
+  Future<bool> get canAcquire async => (await _ask(0)).remainingTokens >= 1;
+
+  /// Time until the next token is available, for example for a `Retry-After`
+  /// header. [Duration.zero] if there is one now.
   Future<Duration> get timeUntilNextToken async {
-    final currentState = await store.fetchState(key);
-    final refilledState = _calculateRefill(currentState);
-
-    if (refilledState.tokens >= 1) {
-      return Duration.zero;
-    }
-
-    // Calculate time needed to refill to 1 token
-    final tokensNeeded = 1 - refilledState.tokens;
-    final intervalsNeeded = tokensNeeded / refillRate;
-    final microseconds =
-        (intervalsNeeded * refillInterval.inMicroseconds).ceil();
-
-    return Duration(microseconds: microseconds);
+    final missing = 1 - (await _ask(0)).remainingTokens;
+    if (missing <= 0) return Duration.zero;
+    return Duration(
+      microseconds:
+          (missing / refillRate * refillInterval.inMicroseconds).ceil(),
+    );
   }
 
-  /// Reset to full capacity.
+  /// Fills the bucket again, for all servers.
+  ///
+  /// Unlike [tryAcquire], this lets an error of the [store] out.
   Future<void> reset() async {
-    final newState = RateLimiterState(
-      tokens: maxTokens.toDouble(),
-      lastRefillMicroseconds: _nowMicroseconds(),
-    );
-    await store.saveState(key, newState);
+    await store.clearState(key);
     debugLog('Reset key "$key" to full capacity ($maxTokens tokens)');
   }
 
-  /// Clear this limiter's state from storage.
-  Future<void> dispose() async {
-    await store.clearState(key);
-    debugLog('Disposed limiter for key "$key"');
-  }
+  /// Alias for [reset]. A limiter holds nothing that needs disposing, and this
+  /// fills the bucket again for all servers.
+  @Deprecated('Use reset() if you want a full bucket, otherwise nothing. '
+      'Will be removed in 4.0.0')
+  Future<void> dispose() => reset();
 }

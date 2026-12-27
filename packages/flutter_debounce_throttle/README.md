@@ -74,7 +74,7 @@ Both show the loading state and clean up with the widget. No `Timer`, no `dispos
 | 📦 Many small writes to send as one batch | `BatchThrottler` |
 | 🚦 At most N calls per second, bursts allowed | `RateLimiter` |
 
-Widgets, hooks and the Riverpod controller clean up on their own. Limiters that you create yourself need `dispose()`, and the mixin needs `cancelAll()`.
+Widgets, hooks and the Riverpod controller clean up on their own. Limiters that you create yourself need `dispose()`, and the mixin needs `disposeLimiters()`.
 
 ## See it work
 
@@ -91,15 +91,17 @@ class SearchController with ChangeNotifier, EventLimiterMixin {
   List<User> results = [];
 
   Future<void> onSearch(String text) async {
-    final users = await debounceAsync('search', () => api.search(text));
-    if (users == null) return; // a newer search took over, or disposed
-    results = users;
-    notifyListeners();
+    final found = await debounceAsync('search', () => api.search(text));
+    // Not called if a newer search took over, or after dispose.
+    found.whenSuccess((users) {
+      results = users;
+      notifyListeners();
+    });
   }
 
   @override
   void dispose() {
-    cancelAll();
+    disposeLimiters();
     super.dispose();
   }
 }
@@ -131,6 +133,7 @@ ThrottledInkWell(onTap: () => openDetails(), child: const Text('Details'))
 | `flutter_hooks` | [`flutter_debounce_throttle_hooks`](https://pub.dev/packages/flutter_debounce_throttle_hooks) | `useDebouncer`, `useAsyncThrottler`, `useDebouncedValue` and more |
 | Riverpod 2.6 and 3 | [`flutter_debounce_throttle_riverpod`](https://pub.dev/packages/flutter_debounce_throttle_riverpod) | `ref.eventLimiter()`, disposed with the provider |
 | Servers, CLI, shared code | [`dart_debounce_throttle`](https://pub.dev/packages/dart_debounce_throttle) | Pure Dart: rate limiting, batching, async concurrency |
+| Servers with Redis | [`dart_debounce_throttle_redis`](https://pub.dev/packages/dart_debounce_throttle_redis) | One rate limit for all servers, enforced atomically |
 
 ## How it compares
 
@@ -158,7 +161,8 @@ One debounced callback on one screen? A `Timer` is enough. See the [full compari
 | :--- | :--- |
 | 📖 [API reference](https://github.com/brewkits/flutter_debounce_throttle/blob/main/docs/API_REFERENCE.md) | Every class, widget and option |
 | 🧭 [Best practices](https://github.com/brewkits/flutter_debounce_throttle/blob/main/docs/BEST_PRACTICES.md) | Choosing a mode, cleaning up, limits across servers |
-| 🔁 [Migration guide](https://github.com/brewkits/flutter_debounce_throttle/blob/main/MIGRATION_GUIDE.md) | From `easy_debounce`, `rxdart` or a `Timer` |
+| 🔁 [Migration guide](https://github.com/brewkits/flutter_debounce_throttle/blob/main/MIGRATION_GUIDE.md) | From 2.x, `rxdart` or a `Timer` |
+| 🚚 [Coming from `easy_debounce`](https://github.com/brewkits/flutter_debounce_throttle/blob/main/docs/FROM_EASY_DEBOUNCE.md) | Every call and its counterpart here |
 | ❓ [FAQ](https://github.com/brewkits/flutter_debounce_throttle/blob/main/FAQ.md) | Short answers to common questions |
 | 🎮 [Example app](https://github.com/brewkits/flutter_debounce_throttle/tree/main/example) | All features, on mobile and web |
 

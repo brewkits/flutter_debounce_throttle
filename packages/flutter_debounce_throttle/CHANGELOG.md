@@ -1,3 +1,28 @@
+## 3.0.0
+
+See the [migration guide](https://github.com/brewkits/flutter_debounce_throttle/blob/main/MIGRATION_GUIDE.md#from-2x-to-30), and the changelog of `dart_debounce_throttle` for the core classes.
+
+### Breaking
+- `EventLimiterMixin.debounceAsync` returns a `DebounceResult` instead of `T?`, and `throttleAsync` a `ThrottlerResult`. **`if (result == null)` still compiles, but is never true.**
+- Errors are no longer silent. Without `onError`, these report them as uncaught: `DebouncedQueryBuilder`, `AsyncThrottledCallbackBuilder`, `ConcurrentAsyncThrottledBuilder`, `AsyncDebouncedTextController` and the stream listeners.
+- Removed, deprecated since 2.x: `cancelLimiter`, `cancelAllLimiters`, `AsyncDebouncedCallbackBuilder`.
+
+### Added
+- `EventLimiterMixin.disposeLimiters()`: like `cancelAll()`, but calls that arrive later are ignored. Use it in `dispose()`.
+
+### Changed
+- `isLimiterActive` and `activeLimitersCount` also count an async debounce whose action is running.
+- Automatic cleanup keeps limiters that are still at work.
+
+### Deprecated
+Each of these does the same as another widget, and will be removed in 4.0.0:
+- `ThrottledCallback`: use `ThrottledBuilder`.
+- `DebouncedCallback`: use `DebouncedBuilder`.
+- `AsyncThrottledCallback`: use `AsyncThrottledBuilder`.
+- `AsyncDebouncedCallback`: use `DebouncedQueryBuilder`.
+- `ThrottledTapWidget`: use `ThrottledGestureDetector`.
+- `DebouncedTapWidget`: use `DebouncedBuilder` with a `GestureDetector`.
+
 ## 2.4.7
 
 ### Fixed

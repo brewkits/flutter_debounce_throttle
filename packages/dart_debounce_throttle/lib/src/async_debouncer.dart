@@ -15,7 +15,7 @@ import 'logger.dart';
 ///
 /// Use [when] for exhaustive handling (both branches required at compile time):
 /// ```dart
-/// final result = await debouncer.callWithResult(() async {
+/// final result = await debouncer.call(() async {
 ///   return await api.search(query);
 /// });
 ///
@@ -27,7 +27,7 @@ import 'logger.dart';
 ///
 /// Use [whenSuccess] / [whenCancelled] for fluent side-effects:
 /// ```dart
-/// (await debouncer.callWithResult(() => searchApi(query)))
+/// (await debouncer.call(() => searchApi(query)))
 ///   .whenSuccess((data) => setState(() => _results = data))
 ///   .whenCancelled(() => setState(() => _loading = false));
 /// ```
@@ -45,7 +45,7 @@ class DebounceResult<T> {
   const DebounceResult.cancelled() : this._(isCancelled: true, value: null);
 
   /// Creates a successful result with the given value.
-  const DebounceResult.success(T? value)
+  const DebounceResult.success(T value)
       : this._(isCancelled: false, value: value);
 
   /// Whether the operation completed successfully (not cancelled).
@@ -64,21 +64,21 @@ class DebounceResult<T> {
   /// );
   /// ```
   R when<R>({
-    required R Function(T? value) onSuccess,
+    required R Function(T value) onSuccess,
     required R Function() onCancelled,
   }) =>
-      isCancelled ? onCancelled() : onSuccess(value);
+      isCancelled ? onCancelled() : onSuccess(value as T);
 
   /// Run [action] with the result value only if the operation succeeded.
   /// Returns `this` for chaining.
   ///
   /// ```dart
-  /// (await debouncer.callWithResult(() => fetchUser(id)))
+  /// (await debouncer(() => fetchUser(id)))
   ///   .whenSuccess((user) => _user = user)
   ///   .whenCancelled(() => _loading = false);
   /// ```
-  DebounceResult<T> whenSuccess(void Function(T? value) action) {
-    if (isSuccess) action(value);
+  DebounceResult<T> whenSuccess(void Function(T value) action) {
+    if (isSuccess) action(value as T);
     return this;
   }
 
@@ -114,11 +114,11 @@ class DebounceResult<T> {
 /// - Real-time validation: Debounce + async server check
 ///
 /// **IMPORTANT:**
-/// - **Type Safety:** We strongly recommend using `callWithResult` to avoid null-ambiguity,
-///   as standard `call` returns `null` when a debounce is cancelled.
+/// - Check the [DebounceResult]: a cancelled call is not the same as an action
+///   that returned `null`.
 /// - Call `dispose()` to prevent memory leaks.
 ///
-/// **Example (Recommended Standard):**
+/// **Example:**
 /// ```dart
 /// final debouncer = AsyncDebouncer(
 ///   debugMode: true,
@@ -126,7 +126,7 @@ class DebounceResult<T> {
 /// );
 ///
 /// void onSearch(String text) async {
-///   final result = await debouncer.callWithResult(() async {
+///   final result = await debouncer.call(() async {
 ///     return await searchApi(text);
 ///   });
 ///
@@ -188,63 +188,23 @@ class AsyncDebouncer with EventLimiterLogging {
     this.onError,
   }) : duration = duration ?? defaultDuration;
 
-  /// Executes async action after debounce delay, auto-cancels previous calls.
+  /// Waits for [duration] without a newer call, then runs [action].
   ///
-  /// ⚠️ **WARNING: Null Ambiguity Issue**
+  /// The [DebounceResult] tells a cancelled call from one whose action
+  /// returned `null`:
   ///
-  /// Returns `Future<T?>` where null can mean:
-  /// 1. The call was cancelled by a newer call, OR
-  /// 2. Your async function legitimately returned null
-  ///
-  /// This ambiguity can cause bugs. **Consider using [callWithResult] instead**,
-  /// which returns a `DebounceResult` to distinguish between these cases.
-  ///
-  /// Example:
   /// ```dart
-  /// // ❌ Ambiguous - is null from cancellation or actual result?
-  /// final result = await debouncer.call(() async => fetchData());
-  /// if (result == null) {
-  ///   // Was it cancelled? Or did fetchData() return null?
-  /// }
+  /// final result = await debouncer.call(() => api.findUser(id));
+  /// if (result.isCancelled) return; // A newer call replaced this one.
   ///
-  /// // ✅ Clear - use callWithResult instead
-  /// final result = await debouncer.callWithResult(() async => fetchData());
-  /// if (result.isCancelled) {
-  ///   print('Debounce was cancelled');
-  /// } else {
-  ///   print('Got result: ${result.value}');
-  /// }
+  /// final user = result.value; // May be null: user not found.
   /// ```
+  ///
+  /// An error thrown by [action] completes the returned future with that
+  /// error, unless a newer call has already replaced this one.
   ///
   /// Can be called directly as a function: `debouncer(() async => ...)`
-  Future<T?> call<T>(Future<T> Function() action) async =>
-      (await callWithResult(action)).value;
-
-  /// Alias for [call]. Prefer using `call()` or callable syntax.
-  @Deprecated('Use call() instead. Will be removed in 3.0.0')
-  Future<T?> run<T>(Future<T> Function() action) => call(action);
-
-  /// Executes async action with result wrapper to distinguish cancellation from null.
-  ///
-  /// Unlike [call] which returns `T?` (where null could mean cancelled OR actual null result),
-  /// this returns [DebounceResult] which clearly indicates whether the operation was cancelled.
-  ///
-  /// **Use this when your async operation can legitimately return null.**
-  ///
-  /// ```dart
-  /// final result = await debouncer.callWithResult(() async {
-  ///   return await api.findUser(id); // May return null if not found
-  /// });
-  ///
-  /// if (result.isCancelled) {
-  ///   return; // Cancelled by newer call
-  /// }
-  ///
-  /// final user = result.value; // May be null (user not found), but not cancelled
-  /// showUser(user);
-  /// ```
-  Future<DebounceResult<T>> callWithResult<T>(
-      Future<T> Function() action) async {
+  Future<DebounceResult<T>> call<T>(Future<T> Function() action) async {
     final startTime = DateTime.now();
 
     // Skip debounce if disabled
@@ -321,6 +281,11 @@ class AsyncDebouncer with EventLimiterLogging {
 
     return completer.future;
   }
+
+  /// Alias for [call], which returns the same result since 3.0.0.
+  @Deprecated('Use call() instead. Will be removed in 4.0.0')
+  Future<DebounceResult<T>> callWithResult<T>(Future<T> Function() action) =>
+      call(action);
 
   /// Cancel pending operations.
   void cancel() {

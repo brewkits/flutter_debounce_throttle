@@ -106,36 +106,23 @@ final hybridDebouncer = Debouncer(
 final debouncer = AsyncDebouncer(duration: Duration(milliseconds: 300));
 
 // Callable class pattern
-final result = await debouncer(() async {
-  return await api.search(query);
-});
+final result = await debouncer(() => api.search(query));
 
-// result is null if cancelled
-if (result != null) {
-  updateUI(result);
-}
+result.when(
+  onSuccess: (users) => updateUI(users),
+  onCancelled: () {}, // a newer call took over
+);
 ```
 
 #### DebounceResult
 
-Use `callWithResult()` when your async operation can return null:
+A cancelled call and an action that returned `null` are different results:
 
 ```dart
-// Problem: call() returns T? - can't distinguish "cancelled" from "result is null"
-final user = await asyncDebouncer(() async => await api.findUser(id));
-if (user == null) {
-  // Cancelled? Or user not found?
-}
+final result = await asyncDebouncer(() => api.findUser(id));
+if (result.isCancelled) return;
 
-// Solution: callWithResult() returns DebounceResult<T>
-final result =
-    await asyncDebouncer.callWithResult(() async => await api.findUser(id));
-
-if (result.isCancelled) {
-  return; // Cancelled by newer call
-}
-
-// result.value may be null (user not found), but we know it wasn't cancelled
+// May be null: user not found
 showUser(result.value);
 ```
 
@@ -150,8 +137,9 @@ showUser(result.value);
 final throttler = AsyncThrottler(maxDuration: Duration(seconds: 5));
 
 // Lock until the async operation completes (or the timeout is reached).
-// A dropped call returns at once, without a result.
-await throttler.call(() => api.submit(data));
+// A dropped call returns at once.
+final result = await throttler.call(() => api.submit(data));
+result.whenDropped(() => showBusy());
 
 // Check if currently locked
 if (throttler.isLocked) {
@@ -160,8 +148,6 @@ if (throttler.isLocked) {
 ```
 
 > `maxDuration` (15 seconds by default) unlocks the throttler, but does not stop the action. A second call can then overlap with the first. Put a timeout on the request itself if that must not happen.
->
-> `AsyncThrottler` does not tell you whether a call ran. If you need to know, use `ConcurrentAsyncThrottler`, which returns a `ThrottlerResult`.
 
 ---
 
@@ -306,6 +292,26 @@ final result = await limiter.callAsync(() async => await api.getData());
 // Check status
 print('Available: ${limiter.availableTokens}');
 print('Time until next: ${limiter.timeUntilNextToken}');
+```
+
+### DistributedRateLimiter
+
+The same bucket, shared by several servers. For Redis, take the store from `dart_debounce_throttle_redis`:
+
+```dart
+final limiter = DistributedRateLimiter(
+  key: 'user:$id',
+  store: AsyncInMemoryRateLimiterStore(), // for tests; RedisRateLimiterStore
+  maxTokens: 100,
+  refillRate: 10,
+  refillInterval: 1.seconds,
+  onStoreFailure: StoreFailurePolicy.deny, // default: allow
+);
+
+if (!await limiter.tryAcquire()) {
+  final retryAfter = await limiter.timeUntilNextToken;
+  log.warn('try again in $retryAfter');
+}
 ```
 
 ---
@@ -508,19 +514,21 @@ class MyController with ChangeNotifier, EventLimiterMixin {
 
   Future<void> onSearchChanged(String text) async {
     final found = await debounceAsync('search', () => api.search(text));
-    if (found == null) return; // a newer search took over, or disposed
-    users = found;
-    notifyListeners();
+    // Not called if a newer search took over, or after dispose.
+    found.whenSuccess((result) {
+      users = result;
+      notifyListeners();
+    });
   }
 
   Future<void> onSubmitPressed() async {
-    // Dropped while a submit is still running
-    await throttleAsync('submit', () => api.submit(users));
+    final result = await throttleAsync('submit', () => api.submit(users));
+    result.whenDropped(() => showBusy()); // a submit is still running
   }
 
   @override
   void dispose() {
-    cancelAll(); // Clean up all limiters
+    disposeLimiters(); // Clean up, and ignore calls that still arrive
     super.dispose();
   }
 }
@@ -532,18 +540,28 @@ class MyController with ChangeNotifier, EventLimiterMixin {
 mixin EventLimiterMixin {
   void debounce(String id, void Function() action, {Duration? duration});
   void throttle(String id, void Function() action, {Duration? duration});
-  Future<T?> debounceAsync<T>(String id, Future<T> Function() action,
+  Future<DebounceResult<T>> debounceAsync<T>(String id, Future<T> Function() action,
       {Duration? duration});
-  Future<void> throttleAsync(String id, Future<void> Function() action,
+  Future<ThrottlerResult> throttleAsync(String id, Future<void> Function() action,
       {Duration? maxDuration});
   void cancel(String id);
-  void cancelAll();
+  void remove(String id);
+  void cancelAll(); // usable again afterwards
+  void disposeLimiters(); // for good
   bool isLimiterActive(String id);
   int get activeLimitersCount;
 }
 ```
 
-> **Important:** Mixin does NOT auto-dispose. Call `cancelAll()` in your controller's `dispose()` method.
+> **Important:** Mixin does NOT auto-dispose. Call `disposeLimiters()` in your controller's `dispose()` method.
+
+Outside classes that you can mix into, use `EventLimiterGroup` from the core package. It has the same methods:
+
+```dart
+final limiters = EventLimiterGroup();
+limiters.debounce('search', () => search(query), duration: 300.ms);
+limiters.dispose();
+```
 
 ---
 

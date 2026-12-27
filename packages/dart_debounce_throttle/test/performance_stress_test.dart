@@ -488,7 +488,7 @@ void main() {
 
       for (var i = 0; i < 100; i++) {
         final v = i;
-        futures.add(debouncer.callWithResult(() async => v));
+        futures.add(debouncer.call(() async => v));
       }
 
       final results = await Future.wait(futures);
@@ -509,12 +509,12 @@ void main() {
           AsyncDebouncer(duration: const Duration(milliseconds: 30));
       final log = <String>[];
 
-      final f1 = debouncer.callWithResult(() async {
+      final f1 = debouncer.call(() async {
         await Future.delayed(const Duration(milliseconds: 10));
         return 'first';
       });
 
-      final f2 = debouncer.callWithResult(() async {
+      final f2 = debouncer.call(() async {
         await Future.delayed(const Duration(milliseconds: 10));
         return 'second';
       });
@@ -536,7 +536,7 @@ void main() {
         () async {
       final debouncer =
           AsyncDebouncer(duration: const Duration(milliseconds: 200));
-      final future = debouncer.callWithResult(() async => 'result');
+      final future = debouncer.call(() async => 'result');
 
       debouncer.dispose();
 
@@ -547,7 +547,7 @@ void main() {
     test('cancel() resolves pending future as cancelled', () async {
       final debouncer =
           AsyncDebouncer(duration: const Duration(milliseconds: 200));
-      final future = debouncer.callWithResult(() async => 'data');
+      final future = debouncer.call(() async => 'data');
 
       debouncer.cancel();
 
@@ -562,7 +562,7 @@ void main() {
         enabled: false,
       );
 
-      final result = await debouncer.callWithResult(() async => 42);
+      final result = await debouncer.call(() async => 42);
 
       expect(result.isSuccess, true);
       expect(result.value, 42);
@@ -577,8 +577,8 @@ void main() {
         },
       );
 
-      final f1 = debouncer.callWithResult(() async => 1);
-      final f2 = debouncer.callWithResult(() async => 2);
+      final f1 = debouncer.call(() async => 1);
+      final f2 = debouncer.call(() async => 2);
 
       await Future.wait([f1, f2]);
       debouncer.dispose();
@@ -591,7 +591,7 @@ void main() {
       );
 
       final futures = debouncers.map((d) {
-        return d.callWithResult(() async => 'value');
+        return d.call(() async => 'value');
       }).toList();
 
       final results = await Future.wait(futures);
@@ -626,7 +626,7 @@ void main() {
       expect(caughtError, isA<Exception>());
 
       // Second call after reset: should work normally
-      final result = await debouncer.callWithResult(() async {
+      final result = await debouncer.call(() async {
         calls++;
         return 'ok';
       });
@@ -888,7 +888,7 @@ void main() {
         () async {
       final debouncer =
           AsyncDebouncer(duration: const Duration(milliseconds: 100));
-      final future = debouncer.callWithResult(() async {
+      final future = debouncer.call(() async {
         await Future.delayed(const Duration(milliseconds: 300));
         return 'data';
       });
@@ -973,7 +973,7 @@ void main() {
     test('AsyncDebouncer with very long duration: cancel frees future',
         () async {
       final debouncer = AsyncDebouncer(duration: const Duration(hours: 1));
-      final future = debouncer.callWithResult(() async => 'never');
+      final future = debouncer.call(() async => 'never');
 
       debouncer.cancel();
       final result = await future;
@@ -994,7 +994,7 @@ void main() {
     });
 
     test('DebounceResult.success(null) is not treated as cancelled', () {
-      final result = DebounceResult<String>.success(null);
+      final result = DebounceResult<String?>.success(null);
       expect(result.isSuccess, true);
       expect(result.isCancelled, false);
       expect(result.value, null);

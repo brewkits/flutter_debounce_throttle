@@ -6,7 +6,8 @@
 - [What do I have to dispose?](#what-do-i-have-to-dispose)
 - [What does maxDuration do?](#what-does-maxduration-do)
 - [How do I protect a payment button?](#how-do-i-protect-a-payment-button)
-- [Why does call() return null?](#why-does-call-return-null)
+- [What does an async call return?](#what-does-an-async-call-return)
+- [Where do errors go?](#where-do-errors-go)
 - [Why not use a semaphore?](#why-not-use-a-semaphore)
 - [How do I test code that uses this package?](#how-do-i-test-code-that-uses-this-package)
 
@@ -34,8 +35,8 @@ No. Dart cannot stop a `Future` that has started. The package makes sure that an
 ```dart
 final debouncer = AsyncDebouncer(duration: 300.ms);
 
-final result = await debouncer.callWithResult(() => api.search(query));
-if (result.isSuccess) showUsers(result.value);
+final result = await debouncer.call(() => api.search(query));
+result.whenSuccess(showUsers);
 ```
 
 The code inside the action still runs to its end. So keep side effects **after** the `await` on the limiter, as above, and not inside the action.
@@ -67,9 +68,9 @@ class _SearchPageState extends State<SearchPage> {
   List<User> _users = [];
 
   Future<void> _search(String query) async {
-    final users = await _debouncer(() => api.search(query));
-    if (users == null || !mounted) return; // outdated, or the page is gone
-    setState(() => _users = users);
+    final result = await _debouncer(() => api.search(query));
+    if (!mounted) return;
+    result.whenSuccess((users) => setState(() => _users = users));
   }
 
   @override
@@ -89,7 +90,8 @@ class _SearchPageState extends State<SearchPage> {
 | :--- | :--- |
 | Widgets, hooks, `ref.eventLimiter()` | Automatic |
 | `Debouncer`, `Throttler` and the other classes | Call `dispose()` |
-| `EventLimiterMixin` | Call `cancelAll()` in your own `dispose()`, `close()` or `onClose()` |
+| `EventLimiterMixin` | Call `disposeLimiters()` in your own `dispose()`, `close()` or `onClose()` |
+| `EventLimiterGroup` | Call `dispose()` |
 
 With changing IDs in the mixin (`'like_$postId'`), limiters that were not used for 10 minutes are removed once there are more than 100. Change this with `DebounceThrottleConfig.init`, or call `remove(id)` yourself.
 
@@ -120,18 +122,25 @@ AsyncThrottledCallbackBuilder(
 
 Do not use `ThrottledInkWell` for this: it blocks for a fixed time and does not wait for the request. And always send an idempotency key to the server. The app can be restarted or the network can repeat a request, and no code in the app prevents that.
 
-## Why does call() return null?
+## What does an async call return?
 
-`AsyncDebouncer.call()` returns `null` when a newer call replaced it, or after `cancel()`. If your action can also return `null`, use the variant that tells them apart:
+Async throttlers return a `ThrottlerResult`: executed or dropped. Async debouncers return a `DebounceResult`: a value, or cancelled because a newer call replaced it. A `null` from your action is a value:
 
 ```dart
-final result = await asyncDebouncer.callWithResult(() => api.findUser(id));
+final result = await asyncDebouncer(() => api.findUser(id));
 
 result.when(
   onSuccess: (user) => showUser(user), // null: no such user
   onCancelled: () {},                  // a newer call took over
 );
 ```
+
+## Where do errors go?
+
+- **Async calls:** the returned `Future` completes with the error.
+- **Everything else:** to `onError` if you pass it. If not, the error is uncaught, as in any other callback. Flutter reports it through `PlatformDispatcher.onError`, where crash reporting tools listen. A plain Dart program ends, unless it runs in `runZonedGuarded`.
+
+Two kinds of error are not reported: one thrown by your `onError` itself is only logged in debug mode, and one from a request that a newer one has replaced is dropped with its result.
 
 ## Why not use a semaphore?
 

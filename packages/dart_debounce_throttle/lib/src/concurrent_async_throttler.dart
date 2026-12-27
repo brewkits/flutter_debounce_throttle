@@ -151,13 +151,7 @@ class ConcurrentAsyncThrottler {
       Future<void> Function(CancellationToken token) callback) async {
     switch (mode) {
       case ConcurrencyMode.drop:
-        // Capture lock state before the await — no other code can run between
-        // this check and _throttler.call() in Dart's cooperative model.
-        final wasLocked = _throttler.isLocked;
-        await _throttler.call(() => callback(CancellationToken()));
-        return wasLocked
-            ? ThrottlerResult.dropped()
-            : ThrottlerResult.executed();
+        return _throttler.call(() => callback(CancellationToken()));
 
       case ConcurrencyMode.enqueue:
         return _enqueueCall(() => callback(CancellationToken()));

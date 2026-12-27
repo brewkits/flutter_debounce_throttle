@@ -210,6 +210,7 @@ void main() {
         final debouncer = Debouncer(
           duration: 50.ms,
           resetOnError: true,
+          onError: (_, __) {},
         );
 
         final batcher = BatchThrottler(

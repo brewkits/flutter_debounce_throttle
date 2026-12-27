@@ -166,10 +166,6 @@ class BatchThrottler with EventLimiterLogging {
     }
   }
 
-  /// Alias for [call]. Prefer using `call()` or callable syntax.
-  @Deprecated('Use call() instead. Will be removed in 3.0.0')
-  void add(VoidCallback action) => call(action);
-
   void _cancelTimers() {
     _timer?.cancel();
     _timer = null;
