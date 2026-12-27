@@ -140,9 +140,9 @@ class ConcurrentAsyncThrottler {
   ///
   /// ```dart
   /// searchController.callWithToken((token) async {
-  ///   final result = await dio.get('/search',
-  ///     cancelToken: token.asDioCancelToken(), // propagate!
-  ///   );
+  ///   final dioToken = CancelToken();
+  ///   token.onCancel(dioToken.cancel); // propagate!
+  ///   final result = await dio.get('/search', cancelToken: dioToken);
   ///   if (token.isCancelled) return;
   ///   showResult(result.data);
   /// });

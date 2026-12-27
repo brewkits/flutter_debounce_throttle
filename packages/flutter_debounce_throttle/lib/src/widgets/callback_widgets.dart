@@ -381,7 +381,8 @@ class _AsyncDebouncedCallbackState extends State<AsyncDebouncedCallback> {
 /// - Auto loading state management
 /// - Built-in error handling
 /// - Safe setState (auto-checks mounted)
-/// - Auto-cancels old API calls
+/// - Ignores outdated answers; [DebouncedQueryBuilder.withToken] also lets you
+///   stop their requests
 /// - Generic type support
 ///
 /// **Example:**
@@ -402,11 +403,24 @@ class DebouncedQueryBuilder<T> extends StatefulWidget {
   /// Async query function. Called after debounce delay.
   final Future<T> Function(String value)? onQuery;
 
+  final Future<T> Function(String value, CancellationToken token)?
+      _onQueryWithToken;
+
   /// Called with the result when query succeeds.
   final void Function(T result)? onResult;
 
   /// Called when query throws an error.
   final void Function(Object error, StackTrace stackTrace)? onError;
+
+  /// Called at once, without the debounce delay, when the text is empty.
+  ///
+  /// The query that is waiting or running is cancelled, and `onQuery` is not
+  /// called. Use it to remove the old results. Without [onClear], an empty text
+  /// is a query like any other.
+  ///
+  /// `TextEditingController.clear()` does not trigger `TextField.onChanged`, so
+  /// a clear button also has to call `search('')`.
+  final VoidCallback? onClear;
 
   /// Debounce duration. Defaults to 300ms.
   final Duration? duration;
@@ -426,8 +440,36 @@ class DebouncedQueryBuilder<T> extends StatefulWidget {
     required this.builder,
     this.onResult,
     this.onError,
+    this.onClear,
     this.duration,
-  });
+  }) : _onQueryWithToken = null;
+
+  /// Passes a [CancellationToken] to [onQuery], to stop outdated requests
+  /// instead of only ignoring their answers.
+  ///
+  /// The token is cancelled when a newer search starts to wait, when the text
+  /// is cleared with [onClear], and when the widget is removed.
+  ///
+  /// ```dart
+  /// DebouncedQueryBuilder<List<User>>.withToken(
+  ///   onQuery: (text, token) {
+  ///     final dioToken = CancelToken();
+  ///     token.onCancel(dioToken.cancel);
+  ///     return api.search(text, cancelToken: dioToken);
+  ///   },
+  ///   ...
+  /// )
+  /// ```
+  const DebouncedQueryBuilder.withToken({
+    super.key,
+    required Future<T> Function(String value, CancellationToken token)? onQuery,
+    required this.builder,
+    this.onResult,
+    this.onError,
+    this.onClear,
+    this.duration,
+  })  : onQuery = null,
+        _onQueryWithToken = onQuery;
 
   @override
   State<DebouncedQueryBuilder<T>> createState() =>
@@ -458,15 +500,36 @@ class _DebouncedQueryBuilderState<T> extends State<DebouncedQueryBuilder<T>> {
     super.dispose();
   }
 
+  bool get _hasQuery =>
+      widget.onQuery != null || widget._onQueryWithToken != null;
+
+  Future<T> _query(String text, CancellationToken token) {
+    final onQueryWithToken = widget._onQueryWithToken;
+    return onQueryWithToken != null
+        ? onQueryWithToken(text, token)
+        : widget.onQuery!(text);
+  }
+
   Future<void> _handleQuery(String text) async {
-    if (widget.onQuery == null) return;
+    if (!_hasQuery) return;
+
+    final onClear = widget.onClear;
+    if (text.isEmpty && onClear != null) {
+      _debouncer.cancel();
+      if (!mounted) return;
+      setState(() => _isLoading = false);
+      onClear();
+      return;
+    }
 
     if (mounted) {
       setState(() => _isLoading = true);
     }
 
     try {
-      final result = await _debouncer.call(() => widget.onQuery!(text));
+      final result = await _debouncer.callWithToken(
+        (token) => _query(text, token),
+      );
 
       // Cancelled calls keep the loading state: a newer call owns it now.
       if (result.isSuccess && mounted) {
@@ -487,7 +550,7 @@ class _DebouncedQueryBuilderState<T> extends State<DebouncedQueryBuilder<T>> {
   Widget build(BuildContext context) {
     return widget.builder(
       context,
-      widget.onQuery == null ? null : _handleQuery,
+      _hasQuery ? _handleQuery : null,
       _isLoading,
     );
   }
