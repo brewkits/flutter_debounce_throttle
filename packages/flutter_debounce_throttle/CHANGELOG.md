@@ -1,3 +1,9 @@
+## Unreleased
+
+### Added
+- `DebouncedQueryBuilder.withToken`: `onQuery` also gets a `CancellationToken`, to stop outdated requests instead of only ignoring their answers.
+- `DebouncedQueryBuilder.onClear`: runs at once when the text is empty, and cancels the query.
+
 ## 3.1.1
 
 ### Documentation

@@ -18,6 +18,7 @@ abstract class Api {
   Future<List<User>> search(String query);
   Future<User?> findUser(String id);
   Future<void> submit(Object? data);
+  Future<void> pay(Object order, {required String idempotencyKey});
   Future<Object> getData();
   Future<void> call();
   Future<void> like(String postId);
@@ -43,7 +44,7 @@ late Database db;
 late Analytics analytics;
 late Log log;
 late LogEntry logEntry;
-late String query, id, orderId;
+late String query, id, orderId, paymentKey;
 late Object data, order;
 late List<String> files;
 late String text;
@@ -58,6 +59,7 @@ late ConcurrentAsyncThrottler concurrentThrottler;
 const kDebugMode = true;
 
 Future<void> processPayment([Object? order]) async {}
+Future<void> showPaymentStatus(String key) async {}
 Future<void> submitOrder([Object? order]) async {}
 Future<void> submitForm() async {}
 Future<void> uploadFile() async {}

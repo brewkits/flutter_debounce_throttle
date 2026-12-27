@@ -1,3 +1,12 @@
+## Unreleased
+
+### Added
+- `AsyncDebouncer.callWithToken`: passes a `CancellationToken` that is cancelled when a newer call takes over, to stop the outdated request.
+- `CancellationToken.onCancel`: runs a callback on cancellation, for example to cancel a dio request.
+
+### Documentation
+- The example of `ConcurrentAsyncThrottler.callWithToken` used `asDioCancelToken()`, which never existed.
+
 ## 3.0.1
 
 - New README. No code changes.

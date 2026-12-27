@@ -4,6 +4,7 @@
 
 import 'dart:async';
 
+import 'cancellation_token.dart';
 import 'config.dart';
 import 'logger.dart';
 
@@ -204,14 +205,42 @@ class AsyncDebouncer with EventLimiterLogging {
   /// error, unless a newer call has already replaced this one.
   ///
   /// Can be called directly as a function: `debouncer(() async => ...)`
-  Future<DebounceResult<T>> call<T>(Future<T> Function() action) async {
+  Future<DebounceResult<T>> call<T>(Future<T> Function() action) =>
+      _debounce((_) => action(), reportSuperseded: true);
+
+  /// Like [call], but passes a [CancellationToken] to [action].
+  ///
+  /// The token is cancelled when a newer call, [cancel] or [dispose] replaces
+  /// this one. Use it to stop a request whose answer is no longer needed:
+  ///
+  /// ```dart
+  /// final result = await debouncer.callWithToken((token) {
+  ///   final dioToken = CancelToken();
+  ///   token.onCancel(dioToken.cancel);
+  ///   return dio.get('/search', cancelToken: dioToken);
+  /// });
+  /// ```
+  ///
+  /// Errors thrown after the token was cancelled are expected, so they are not
+  /// passed to [onError]. With [enabled] false, no call replaces another and
+  /// the token is never cancelled.
+  Future<DebounceResult<T>> callWithToken<T>(
+    Future<T> Function(CancellationToken token) action,
+  ) =>
+      _debounce(action, reportSuperseded: false);
+
+  Future<DebounceResult<T>> _debounce<T>(
+    Future<T> Function(CancellationToken token) action, {
+    required bool reportSuperseded,
+  }) async {
+    final token = CancellationToken();
     final startTime = DateTime.now();
 
     // Skip debounce if disabled
     if (!enabled) {
       debugLog('AsyncDebounce bypassed (disabled)');
       try {
-        final result = await action();
+        final result = await action(token);
         final executionTime = DateTime.now().difference(startTime);
         onMetrics?.call(executionTime, false);
         return DebounceResult.success(result);
@@ -241,13 +270,14 @@ class AsyncDebouncer with EventLimiterLogging {
       if (!completer.isCompleted) {
         completer.complete(DebounceResult<T>.cancelled());
       }
+      token.cancel();
     };
 
     _timer = Timer(duration, () async {
       debugLog('AsyncDebounce executing async action');
       _executing++;
       try {
-        final result = await action();
+        final result = await action(token);
         if (completer.isCompleted) {
           debugLog('AsyncDebounce cancelled after execution');
           return;
@@ -262,7 +292,7 @@ class AsyncDebouncer with EventLimiterLogging {
         debugLog('AsyncDebounce error: $e');
 
         // Call error handler if provided
-        if (onError != null) {
+        if (onError != null && (reportSuperseded || !token.isCancelled)) {
           try {
             onError!(e, stackTrace);
           } catch (handlerError) {

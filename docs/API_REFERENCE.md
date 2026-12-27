@@ -114,6 +114,16 @@ result.when(
 );
 ```
 
+`callWithToken` also passes a `CancellationToken`, which is cancelled when a newer call, `cancel()` or `dispose()` takes over. Connect it to your HTTP client to stop the request:
+
+```dart no-check
+final result = await debouncer.callWithToken((token) {
+  final dioToken = CancelToken(); // from dio
+  token.onCancel(dioToken.cancel);
+  return dio.get('/search', cancelToken: dioToken);
+});
+```
+
 #### DebounceResult
 
 A cancelled call and an action that returned `null` are different results:
@@ -382,6 +392,22 @@ DebouncedQueryBuilder<List<User>>(
       if (isLoading) LinearProgressIndicator(),
     ],
   ),
+)
+```
+
+- `isLoading` is true from the first keystroke, so you can also use it to dim the old results.
+- `onClear` runs at once when the text is empty, and cancels the query. Without it, an empty text is a query like any other. `controller.clear()` does not trigger `onChanged`, so a clear button also has to call `search('')`.
+- `DebouncedQueryBuilder.withToken` also stops outdated requests, instead of only ignoring their answers:
+
+```dart
+DebouncedQueryBuilder<List<User>>.withToken(
+  onQuery: (query, token) {
+    token.onCancel(() => debugPrint('Stop the request for $query'));
+    return searchUsers(query);
+  },
+  onResult: (users) => setState(() => _users = users),
+  onClear: () => setState(() => _users = []),
+  builder: (context, search, isLoading) => TextField(onChanged: search),
 )
 ```
 
