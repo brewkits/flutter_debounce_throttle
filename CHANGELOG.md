@@ -1,4 +1,4 @@
-## 3.0.0 - unreleased
+## 3.0.0 - 2026-12-27
 
 Async throttlers and debouncers now say what happened to each call, and errors are no longer silent. The details are in the changelog of each package; the steps are in the [migration guide](MIGRATION_GUIDE.md#from-2x-to-30).
 
