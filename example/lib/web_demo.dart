@@ -16,6 +16,7 @@ class WebDemoApp extends StatelessWidget {
   @override
   Widget build(BuildContext context) => MaterialApp(
     title: 'flutter_debounce_throttle',
+    debugShowCheckedModeBanner: false,
     theme: ThemeData(colorSchemeSeed: const Color(0xFF02569B)),
     darkTheme: ThemeData(
       colorSchemeSeed: const Color(0xFF02569B),
@@ -69,13 +70,19 @@ class _Section extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final text = Theme.of(context).textTheme;
-    Widget card(String label, Widget child) => Card(
+    Widget card(IconData icon, Color color, String label, Widget child) => Card(
       child: Padding(
         padding: const EdgeInsets.all(16),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Text(label, style: text.labelLarge),
+            Row(
+              children: [
+                Icon(icon, color: color, size: 18),
+                const SizedBox(width: 6),
+                Text(label, style: text.labelLarge),
+              ],
+            ),
             const SizedBox(height: 12),
             child,
           ],
@@ -83,8 +90,8 @@ class _Section extends StatelessWidget {
       ),
     );
     final cards = [
-      card('Timer or fixed throttle', before),
-      card('This package', after),
+      card(Icons.close, Colors.red, 'Timer or fixed throttle', before),
+      card(Icons.check, Colors.green, 'flutter_debounce_throttle', after),
     ];
 
     return Column(
@@ -141,7 +148,11 @@ class _PayBeforeState extends State<PayBefore> {
         ),
       ),
       const SizedBox(height: 12),
-      Text('Payments sent: $_payments'),
+      _Outcome(
+        'Payments sent: $_payments',
+        isWrong: _payments > 1,
+        isRight: _payments == 1,
+      ),
     ],
   );
 }
@@ -170,7 +181,11 @@ class _PayAfterState extends State<PayAfter> {
         ),
       ),
       const SizedBox(height: 12),
-      Text('Payments sent: $_payments'),
+      _Outcome(
+        'Payments sent: $_payments',
+        isWrong: _payments > 1,
+        isRight: _payments == 1,
+      ),
     ],
   );
 }
@@ -185,9 +200,11 @@ class SearchBefore extends StatefulWidget {
 
 class _SearchBeforeState extends State<SearchBefore> {
   Timer? _timer;
+  String _typed = '';
   String _shown = '';
 
   void _onChanged(String text) {
+    setState(() => _typed = text);
     _timer?.cancel();
     _timer = Timer(const Duration(milliseconds: 300), () async {
       final result = await _search(text);
@@ -202,8 +219,12 @@ class _SearchBeforeState extends State<SearchBefore> {
   }
 
   @override
-  Widget build(BuildContext context) =>
-      _SearchField(onChanged: _onChanged, shown: _shown, isLoading: false);
+  Widget build(BuildContext context) => _SearchField(
+    onChanged: _onChanged,
+    typed: _typed,
+    shown: _shown,
+    isLoading: false,
+  );
 }
 
 class SearchAfter extends StatefulWidget {
@@ -214,6 +235,7 @@ class SearchAfter extends StatefulWidget {
 }
 
 class _SearchAfterState extends State<SearchAfter> {
+  String _typed = '';
   String _shown = '';
 
   @override
@@ -221,20 +243,48 @@ class _SearchAfterState extends State<SearchAfter> {
     duration: const Duration(milliseconds: 300),
     onQuery: _search,
     onResult: (result) => setState(() => _shown = result),
-    builder: (context, search, isLoading) =>
-        _SearchField(onChanged: search, shown: _shown, isLoading: isLoading),
+    builder: (context, search, isLoading) => _SearchField(
+      onChanged: (text) {
+        setState(() => _typed = text);
+        search?.call(text);
+      },
+      typed: _typed,
+      shown: _shown,
+      isLoading: isLoading,
+    ),
+  );
+}
+
+/// What the user ends up with: red if it is the bug, green if it is not.
+class _Outcome extends StatelessWidget {
+  const _Outcome(this.text, {required this.isWrong, required this.isRight});
+
+  final String text;
+  final bool isWrong, isRight;
+
+  @override
+  Widget build(BuildContext context) => Text(
+    text,
+    style: Theme.of(context).textTheme.titleMedium?.copyWith(
+      color: isWrong
+          ? Colors.red
+          : isRight
+          ? Colors.green
+          : null,
+    ),
   );
 }
 
 class _SearchField extends StatelessWidget {
   const _SearchField({
     required this.onChanged,
+    required this.typed,
     required this.shown,
     required this.isLoading,
   });
 
   final void Function(String)? onChanged;
-  final String shown;
+  final String typed, shown;
   final bool isLoading;
 
   @override
@@ -246,7 +296,15 @@ class _SearchField extends StatelessWidget {
         decoration: const InputDecoration(labelText: 'Search'),
       ),
       const SizedBox(height: 12),
-      Text(isLoading ? 'Searching...' : 'Results for "$shown"'),
+      _Outcome(
+        isLoading
+            ? 'Searching...'
+            : shown.isEmpty
+            ? 'No search yet'
+            : 'Results for "$shown"',
+        isWrong: shown.isNotEmpty && !isLoading && shown != typed,
+        isRight: shown.isNotEmpty && !isLoading && shown == typed,
+      ),
     ],
   );
 }

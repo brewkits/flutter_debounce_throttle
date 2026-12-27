@@ -9,7 +9,7 @@ Versions: `dart_debounce_throttle`, `flutter_debounce_throttle` and `flutter_deb
 - **Rate limits across servers:** atomic in Redis, and you choose what happens while Redis is down.
 - **One engine:** `EventLimiterGroup` works in plain Dart and drives the mixin and the Riverpod controller.
 
-## 2.4.7 - 2026-12-26
+## 2.4.7 - 2026-12-27
 
 Bug-fix release for all packages, with no breaking API changes. The details are in the changelog of each package.
 
@@ -19,6 +19,7 @@ Bug-fix release for all packages, with no breaking API changes. The details are 
 - Search widgets no longer stay in the loading state when a request returns `null`.
 - Drag gestures keep their full distance when updates are throttled.
 - A Redis or Memcached outage is reported instead of silently switching rate limiting off.
+- The example apps follow the advice in the docs: payments use an async lock, and outdated results are ignored. All demo GIFs are recorded again.
 - New: `BatchThrottler.maxWait`, `onError` on the rate limiter stores, `AsyncDebouncer.isExecuting`.
 
 ### Please check when you upgrade

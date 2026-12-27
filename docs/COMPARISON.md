@@ -15,7 +15,7 @@ What each option does, so you can pick the smallest one that fits. Package versi
 | :--- | :---: | :---: | :---: | :---: |
 | Debounce and throttle | ✅ | ✅ | ✅ | By hand |
 | Ignores the result of an outdated request | ✅ | ❌ | ✅ `switchMap` | By hand |
-| Tells the caller whether an action ran | ✅ | Throttle: a `bool` | ❌ | By hand |
+| Tells the caller whether an async call ran | ✅ | ❌ | ❌ | By hand |
 | `drop` / `enqueue` / `replace` / `keepLatest` for async work | ✅ | ❌ | With operators | ❌ |
 | Flutter widgets with loading state | ✅ | ❌ | ❌ | ❌ |
 | Cleans up with the widget | ✅ widgets, hooks, Riverpod | ❌ by ID | ❌ by subscription | By hand |

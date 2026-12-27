@@ -1,5 +1,5 @@
 name: flutter_debounce_throttle
-description: Lifecycle-safe debounce, throttle, Token Bucket rate limiting, and async concurrency control for Flutter with explicit Executed/Dropped results and zero deps.
+description: Stop double submits and outdated search results. Debounce, throttle, async locks and rate limiting for Flutter, as ready-made widgets that clean up on their own.
 version: 3.0.0
 homepage: https://github.com/brewkits/flutter_debounce_throttle
 repository: https://github.com/brewkits/flutter_debounce_throttle
@@ -11,6 +11,18 @@ topics:
   - rate-limiting
   - ui
   - async
+
+screenshots:
+  - description: 'Three payments and an outdated search result, and how the widgets prevent them'
+    path: screenshots/demo_before_after.gif
+  - description: 'A submit button that stays locked until the request ends'
+    path: screenshots/demo_async_submit.gif
+  - description: 'A search that calls the API once'
+    path: screenshots/demo_search_debounce.gif
+  - description: 'Outdated requests are ignored'
+    path: screenshots/demo_concurrency_replace.gif
+  - description: 'A throttled button'
+    path: screenshots/demo_throttle_antispam.gif
 
 environment:
   sdk: ^3.0.0

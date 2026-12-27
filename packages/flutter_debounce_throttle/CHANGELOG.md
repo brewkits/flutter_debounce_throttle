@@ -48,6 +48,7 @@ Each of these does the same as another widget, and will be removed in 4.0.0:
 - The search examples no longer show outdated results or notify a disposed controller.
 - The GetX, Bloc and refresh-rate examples in the API docs were wrong and are corrected.
 - Claims that nothing measured (benchmarks, "impossible to leak") are removed.
+- New README and demos: the example app no longer shows outdated search results or protects payments with a fixed throttle.
 
 ## 2.4.6
 

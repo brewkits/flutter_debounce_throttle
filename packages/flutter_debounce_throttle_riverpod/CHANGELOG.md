@@ -19,6 +19,7 @@ See the [migration guide](https://github.com/brewkits/flutter_debounce_throttle/
 
 ### Documentation
 - Examples declare the limiter `late` instead of `late final`, which threw `LateInitializationError` when the provider was rebuilt.
+- New README and demos: the example app no longer shows outdated search results or protects payments with a fixed throttle.
 
 ## 1.0.2
 

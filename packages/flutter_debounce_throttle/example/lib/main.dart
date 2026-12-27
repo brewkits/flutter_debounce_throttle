@@ -28,6 +28,7 @@ class DemoHome extends StatelessWidget {
         appBar: AppBar(
           title: const Text('flutter_debounce_throttle'),
           bottom: const TabBar(
+            labelPadding: EdgeInsets.zero,
             tabs: [
               Tab(icon: Icon(Icons.touch_app), text: 'Anti-Spam'),
               Tab(icon: Icon(Icons.search), text: 'Search'),
@@ -60,7 +61,7 @@ class _AntiSpamTab extends StatefulWidget {
 
 class _AntiSpamTabState extends State<_AntiSpamTab> {
   int _taps = 0;
-  int _executed = 0;
+  int _refreshes = 0;
   late final Throttler _throttler;
 
   @override
@@ -77,12 +78,12 @@ class _AntiSpamTabState extends State<_AntiSpamTab> {
 
   void _handleTap() {
     setState(() => _taps++);
-    _throttler(() => setState(() => _executed++));
+    _throttler(() => setState(() => _refreshes++));
   }
 
   @override
   Widget build(BuildContext context) {
-    final blocked = _taps - _executed;
+    final blocked = _taps - _refreshes;
     return Padding(
       padding: const EdgeInsets.all(24),
       child: Column(
@@ -91,7 +92,7 @@ class _AntiSpamTabState extends State<_AntiSpamTab> {
           Text('Tap as fast as you can!',
               style: Theme.of(context).textTheme.titleLarge),
           const SizedBox(height: 4),
-          const Text('Only 1 payment fires per 2 seconds.',
+          const Text('The feed refreshes at most once every 2 seconds.',
               style: TextStyle(color: Colors.grey)),
           const SizedBox(height: 36),
           GestureDetector(
@@ -109,7 +110,7 @@ class _AntiSpamTabState extends State<_AntiSpamTab> {
                   )
                 ],
               ),
-              child: const Text('Pay \$99',
+              child: const Text('Refresh',
                   style: TextStyle(
                       color: Colors.white,
                       fontSize: 20,
@@ -122,13 +123,16 @@ class _AntiSpamTabState extends State<_AntiSpamTab> {
             children: [
               _StatCard(label: 'Taps', value: '$_taps', color: Colors.orange),
               _StatCard(
-                  label: 'Payments', value: '$_executed', color: Colors.green),
+                  label: 'Refreshes',
+                  value: '$_refreshes',
+                  color: Colors.green),
               _StatCard(label: 'Blocked', value: '$blocked', color: Colors.red),
             ],
           ),
           const SizedBox(height: 32),
           _CodeSnippet('Throttler(duration: 2.seconds)\n'
-              '// 1 execution per 2 seconds — rest are dropped'),
+              '// Pay or submit? Lock until the request ends:\n'
+              '// see the Async Form tab.'),
         ],
       ),
     );
@@ -172,8 +176,7 @@ class _SearchTabState extends State<_SearchTab> {
             builder: (context, search, isSearching) => TextField(
               onChanged: (text) {
                 setState(() => _totalKeystrokes++);
-                search?.call(
-                    text); // search is nullable — called only after debounce
+                search?.call(text);
               },
               decoration: InputDecoration(
                 hintText: 'Type to search...',
@@ -224,8 +227,10 @@ class _SearchTabState extends State<_SearchTab> {
           ),
           _CodeSnippet('DebouncedQueryBuilder(\n'
               '  duration: 500.ms,\n'
-              '  onQuery: (text) async => await api.search(text),\n'
-              '  onResult: (results) => setState(() => _results = results),\n'
+              '  onQuery: (text) => api.search(text),\n'
+              '  onResult: showResults,\n'
+              '  builder: (context, search, isSearching) =>\n'
+              '    TextField(onChanged: search),\n'
               ')'),
         ],
       ),
@@ -233,7 +238,7 @@ class _SearchTabState extends State<_SearchTab> {
   }
 }
 
-// ─── Tab 3: Async Form (ConcurrentAsyncThrottledBuilder — drop mode) ──────────
+// ─── Tab 3: Async Form (locked until the request ends) ────────────────────────
 
 class _AsyncFormTab extends StatefulWidget {
   const _AsyncFormTab();
@@ -243,13 +248,13 @@ class _AsyncFormTab extends StatefulWidget {
 }
 
 class _AsyncFormTabState extends State<_AsyncFormTab> {
-  int _attempts = 0;
+  int _taps = 0;
+  int _started = 0;
   int _submitted = 0;
   String _lastStatus = '';
 
   @override
   Widget build(BuildContext context) {
-    final blocked = _attempts - _submitted;
     return Padding(
       padding: const EdgeInsets.all(24),
       child: Column(
@@ -258,14 +263,13 @@ class _AsyncFormTabState extends State<_AsyncFormTab> {
           Text('Async Form Submit',
               style: Theme.of(context).textTheme.titleLarge),
           const SizedBox(height: 4),
-          const Text('Duplicate taps are dropped while submitting.',
+          const Text('The button stays locked until the request ends.',
               style: TextStyle(color: Colors.grey)),
           const SizedBox(height: 36),
-          ConcurrentAsyncThrottledBuilder(
-            mode: ConcurrencyMode.drop,
+          AsyncThrottledCallbackBuilder(
             onPressed: () async {
               setState(() {
-                _attempts++;
+                _started++;
                 _lastStatus = 'Submitting...';
               });
               await Future.delayed(const Duration(seconds: 2));
@@ -276,10 +280,14 @@ class _AsyncFormTabState extends State<_AsyncFormTab> {
                 });
               }
             },
-            builder: (context, callback, isLoading, _) => SizedBox(
-              width: double.infinity,
+            // The listener only counts taps, also those on the locked button.
+            builder: (context, submit, isLoading) => Listener(
+              onPointerUp: (_) => setState(() => _taps++),
               child: FilledButton.icon(
-                onPressed: callback, // null when busy — button auto-disabled
+                style: FilledButton.styleFrom(
+                  minimumSize: const Size.fromHeight(48),
+                ),
+                onPressed: isLoading ? null : submit,
                 icon: isLoading
                     ? const SizedBox(
                         width: 16,
@@ -303,21 +311,25 @@ class _AsyncFormTabState extends State<_AsyncFormTab> {
           Row(
             mainAxisAlignment: MainAxisAlignment.spaceEvenly,
             children: [
-              _StatCard(
-                  label: 'Attempts', value: '$_attempts', color: Colors.orange),
+              _StatCard(label: 'Taps', value: '$_taps', color: Colors.orange),
               _StatCard(
                   label: 'Submitted',
                   value: '$_submitted',
                   color: Colors.green),
-              _StatCard(label: 'Blocked', value: '$blocked', color: Colors.red),
+              _StatCard(
+                  label: 'Blocked',
+                  value: '${_taps - _started}',
+                  color: Colors.red),
             ],
           ),
           const SizedBox(height: 32),
-          _CodeSnippet('ConcurrentAsyncThrottledBuilder(\n'
-              '  mode: ConcurrencyMode.drop,\n'
-              '  onPressed: () async => await submitForm(),\n'
-              '  builder: (ctx, callback, isLoading, _) =>\n'
-              '    FilledButton(onPressed: callback, ...),\n'
+          _CodeSnippet('AsyncThrottledCallbackBuilder(\n'
+              '  onPressed: () => submitForm(),\n'
+              '  builder: (context, submit, isLoading) =>\n'
+              '    FilledButton(\n'
+              '      onPressed: isLoading ? null : submit,\n'
+              '      ...\n'
+              '    ),\n'
               ')'),
         ],
       ),
@@ -366,12 +378,14 @@ class _ConcurrencyTabState extends State<_ConcurrencyTab> {
     _addLog('Request #$id started: "$text"');
     setState(() => _isRunning = true);
 
-    await _throttler(() async {
-      await Future.delayed(const Duration(milliseconds: 800));
-      _addLog('Request #$id completed ✓', done: true);
+    await _throttler.callWithToken((token) async {
+      // The request itself keeps running, so check whether it is outdated.
+      await Future<void>.delayed(const Duration(milliseconds: 800));
+      token.isCancelled
+          ? _addLog('Request #$id: outdated, ignored')
+          : _addLog('Request #$id: result shown', done: true);
     });
-
-    if (mounted) setState(() => _isRunning = false);
+    if (mounted && id == _requestId) setState(() => _isRunning = false);
   }
 
   @override
@@ -385,7 +399,7 @@ class _ConcurrencyTabState extends State<_ConcurrencyTab> {
               style: Theme.of(context).textTheme.titleMedium),
           const SizedBox(height: 4),
           const Text(
-              'Each new search cancels the previous in-flight request.\n'
+              'A new search replaces the one before.\n'
               'Only the latest result is used.',
               textAlign: TextAlign.center,
               style: TextStyle(color: Colors.grey, fontSize: 13)),
@@ -393,7 +407,7 @@ class _ConcurrencyTabState extends State<_ConcurrencyTab> {
           TextField(
             onChanged: _handleSearch,
             decoration: InputDecoration(
-              hintText: 'Type quickly to see cancellation in action...',
+              hintText: 'Type quickly...',
               border: const OutlineInputBorder(),
               prefixIcon: _isRunning
                   ? const Padding(
@@ -435,7 +449,11 @@ class _ConcurrencyTabState extends State<_ConcurrencyTab> {
           _CodeSnippet('ConcurrentAsyncThrottler(\n'
               '  mode: ConcurrencyMode.replace,\n'
               ')\n'
-              '// New search cancels the previous one automatically'),
+              'throttler.callWithToken((token) async {\n'
+              '  final found = await api.search(text);\n'
+              '  if (token.isCancelled) return; // outdated\n'
+              '  show(found);\n'
+              '});'),
         ],
       ),
     );
@@ -498,7 +516,7 @@ class _CodeSnippet extends StatelessWidget {
       child: Text(
         code,
         style: TextStyle(
-            fontFamily: 'monospace', fontSize: 12, color: Colors.grey[800]),
+            fontFamily: 'monospace', fontSize: 11, color: Colors.grey[800]),
       ),
     );
   }

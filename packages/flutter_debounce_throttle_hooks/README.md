@@ -2,107 +2,110 @@
 
 # flutter_debounce_throttle_hooks
 
-**Auto-disposing `flutter_hooks` bindings (`useDebouncer`, `useThrottler`, `useDebouncedCallback`) for `flutter_debounce_throttle`**
+**Debounce and throttle as Flutter hooks.**
 
-[![pub.dev](https://img.shields.io/pub/v/flutter_debounce_throttle_hooks?style=flat-square&color=02569B&label=pub.dev)](https://pub.dev/packages/flutter_debounce_throttle_hooks)
-[![pub points](https://img.shields.io/pub/points/flutter_debounce_throttle_hooks?style=flat-square&color=0D9488&label=pub%20points)](https://pub.dev/packages/flutter_debounce_throttle_hooks/score)
-[![CI](https://img.shields.io/github/actions/workflow/status/brewkits/flutter_debounce_throttle/ci.yml?branch=main&style=flat-square&label=CI)](https://github.com/brewkits/flutter_debounce_throttle/actions/workflows/ci.yml)
-[![License](https://img.shields.io/badge/License-MIT-2563EB?style=flat-square)](https://opensource.org/licenses/MIT)
+Every limiter is disposed with its widget: no `initState`, no `dispose()`.
+
+[![pub version](https://img.shields.io/pub/v/flutter_debounce_throttle_hooks?style=for-the-badge&color=02569B&label=pub)](https://pub.dev/packages/flutter_debounce_throttle_hooks) [![pub points](https://img.shields.io/pub/points/flutter_debounce_throttle_hooks?style=for-the-badge&color=0D9488&label=points)](https://pub.dev/packages/flutter_debounce_throttle_hooks/score) [![CI](https://img.shields.io/github/actions/workflow/status/brewkits/flutter_debounce_throttle/ci.yml?branch=main&style=for-the-badge&label=CI)](https://github.com/brewkits/flutter_debounce_throttle/actions/workflows/ci.yml) [![License: MIT](https://img.shields.io/badge/license-MIT-2563EB?style=for-the-badge)](https://github.com/brewkits/flutter_debounce_throttle/blob/main/LICENSE)
 
 </div>
 
----
+## Install
 
-## The Traffic Control System — Hooks Edition
+```sh
+flutter pub add flutter_debounce_throttle_hooks
+```
 
-> No dispose. No initState. No boilerplate. Just hooks.
+## Search without outdated results
 
-![Hooks Demo](https://raw.githubusercontent.com/brewkits/flutter_debounce_throttle/main/docs/images/demo_hooks_debounce.gif)
-
-[flutter_debounce_throttle](https://pub.dev/packages/flutter_debounce_throttle) for `flutter_hooks`: every limiter is disposed with the widget.
+![Typing "hooks" calls the API once](https://raw.githubusercontent.com/brewkits/flutter_debounce_throttle/main/docs/images/demo_hooks_debounce.gif)
 
 ```dart
-class SearchWidget extends HookWidget {
-  const SearchWidget({super.key});
+class SearchBox extends HookWidget {
+  const SearchBox({super.key});
 
   @override
   Widget build(BuildContext context) {
-    final debouncedSearch = useDebouncedCallback<String>(
-      (text) => api.search(text),
-      duration: 300.ms,
-    );
+    final users = useState(<User>[]);
+    final debouncer = useAsyncDebouncer(duration: 300.ms);
 
-    return TextField(onChanged: debouncedSearch);
+    Future<void> onChanged(String text) async {
+      final result = await debouncer(() => api.search(text));
+      // Not called if a newer search took over, or after dispose.
+      result.whenSuccess((found) => users.value = found);
+    }
+
+    return Column(
+      children: [
+        TextField(onChanged: onChanged),
+        Text('${users.value.length} users'),
+      ],
+    );
   }
 }
 ```
 
----
+## Submit once
 
-## Why Hooks?
+`useAsyncThrottler` stays locked until the request ends, however long it takes:
 
-| Capability | StatefulWidget | Hooks Edition |
-|------------|:---:|:---:|
-| Memory Safe (Auto-dispose) | ✅ (Manual) | ✅ **Automatic** |
-| Async Support | ✅ | ✅ |
-| Boilerplate Lines | 15+ | **1** |
-| Logic Reuse | ❌ Difficult | ✅ **High** |
-
----
-
-## 5-Second Start
-
-**Debounced Search:**
 ```dart
-final debouncedSearch = useDebouncedCallback<String>(
-  (text) => api.search(text),
-  duration: 300.ms,
-);
-TextField(onChanged: debouncedSearch);
+class PayButton extends HookWidget {
+  const PayButton({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    final throttler = useAsyncThrottler();
+    return FilledButton(
+      onPressed: () => throttler(() => processPayment()),
+      child: const Text('Pay'),
+    );
+  }
+}
 ```
 
-**Throttled Button:**
-```dart
-final throttledSubmit = useThrottledCallback(
-  () => submitForm(),
-  duration: 500.ms,
-);
-ElevatedButton(onPressed: throttledSubmit, child: Text('Submit'));
-```
+## All hooks
 
----
-
-## Quality Assurance
-
-| Check | How |
+| Hook | Use it to |
 | :--- | :--- |
-| **Every change** | Formatting, static analysis, all tests and at least 95% line coverage per package, in [CI](https://github.com/brewkits/flutter_debounce_throttle/actions/workflows/ci.yml) |
-| **Supported versions** | CI also runs against the oldest supported Flutter and against Riverpod 2.6 and 3 |
-| **Clean-up** | Widget tests fail on leftover timers, stream subscriptions and leaked objects |
-| **Documentation** | The Dart samples in the guides are compiled in CI |
+| `useDebouncedCallback`, `useThrottledCallback` | Wrap one callback |
+| `useDebouncedValue`, `useThrottledValue` | Get a value that changes less often |
+| `useAsyncDebouncer` | Search: only the last request counts |
+| `useAsyncThrottler` | Submit: locked until the request ends |
+| `useDebouncer`, `useThrottler` | Control a limiter yourself |
 
----
+## Packages
 
-## Which Package?
+| For | Package | What you get |
+| :--- | :--- | :--- |
+| Flutter apps | [`flutter_debounce_throttle`](https://pub.dev/packages/flutter_debounce_throttle) | Widgets, the mixin and the whole core |
+| `flutter_hooks` | **`flutter_debounce_throttle_hooks`** (this one) | `useDebouncer`, `useAsyncThrottler`, `useDebouncedValue` and more |
+| Riverpod 2.6 and 3 | [`flutter_debounce_throttle_riverpod`](https://pub.dev/packages/flutter_debounce_throttle_riverpod) | `ref.eventLimiter()`, disposed with the provider |
+| Servers, CLI, shared code | [`dart_debounce_throttle`](https://pub.dev/packages/dart_debounce_throttle) | Pure Dart: rate limiting, batching, async concurrency |
+| Servers with Redis | [`dart_debounce_throttle_redis`](https://pub.dev/packages/dart_debounce_throttle_redis) | One rate limit for all servers, enforced atomically |
 
-| You are building... | Package |
-|---------------------|---------|
-| Flutter app + **hooks** | **`flutter_debounce_throttle_hooks`** ← you are here |
-| Flutter app (no hooks) | [`flutter_debounce_throttle`](https://pub.dev/packages/flutter_debounce_throttle) |
-| Dart server / CLI / Serverpod | [`dart_debounce_throttle`](https://pub.dev/packages/dart_debounce_throttle) |
+## Tested
 
----
+- Every change runs the analyzer, all tests and a coverage check of at least 95% per package in [CI](https://github.com/brewkits/flutter_debounce_throttle/actions/workflows/ci.yml).
+- CI also covers the oldest supported Flutter, and Riverpod 2.6 and 3.
+- Widget tests fail on leftover timers and leaked objects.
+- The Dart samples on this page are compiled in CI.
 
-<p align="center">
-  <a href="https://github.com/brewkits/flutter_debounce_throttle">GitHub</a> ·
-  <a href="https://github.com/brewkits/flutter_debounce_throttle/blob/main/FAQ.md">FAQ</a> ·
-  <a href="https://github.com/brewkits/flutter_debounce_throttle/blob/main/docs/API_REFERENCE.md">API Reference</a>
-</p>
+## Documentation
+
+| Guide | What is in it |
+| :--- | :--- |
+| 📖 [API reference](https://github.com/brewkits/flutter_debounce_throttle/blob/main/docs/API_REFERENCE.md) | Every class, widget and option |
+| 🧭 [Best practices](https://github.com/brewkits/flutter_debounce_throttle/blob/main/docs/BEST_PRACTICES.md) | Choosing a mode, cleaning up, limits across servers |
+| 🔁 [Migration guide](https://github.com/brewkits/flutter_debounce_throttle/blob/main/MIGRATION_GUIDE.md) | From 2.x, `rxdart` or a `Timer` |
+| 🚚 [Coming from `easy_debounce`](https://github.com/brewkits/flutter_debounce_throttle/blob/main/docs/FROM_EASY_DEBOUNCE.md) | Every call and its counterpart here |
+| ❓ [FAQ](https://github.com/brewkits/flutter_debounce_throttle/blob/main/FAQ.md) | Short answers to common questions |
+| 🎮 [Example app](https://github.com/brewkits/flutter_debounce_throttle/tree/main/example) | All features, on mobile and web |
 
 ---
 
 <div align="center">
 
-**[BrewKits](https://brewkits.dev)** &nbsp;·&nbsp; [Monorepo (`flutter_debounce_throttle`)](https://github.com/brewkits/flutter_debounce_throttle) &nbsp;·&nbsp; [pub.dev](https://pub.dev/packages/flutter_debounce_throttle_hooks) &nbsp;·&nbsp; [Issues](https://github.com/brewkits/flutter_debounce_throttle/issues)
+Made by **[BrewKits](https://brewkits.dev)** &nbsp;·&nbsp; [GitHub](https://github.com/brewkits/flutter_debounce_throttle) &nbsp;·&nbsp; [Report an issue](https://github.com/brewkits/flutter_debounce_throttle/issues)
 
 </div>

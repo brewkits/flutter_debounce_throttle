@@ -4,6 +4,7 @@ packages:
   - packages/*
   - packages/*/example
   - example
+  - tool/demos
 
 scripts:
   get:
@@ -11,7 +12,7 @@ scripts:
     description: Link local packages and get dependencies
 
   format:
-    run: dart format --output=none --set-exit-if-changed packages example/lib example/test
+    run: dart format --output=none --set-exit-if-changed packages example/lib example/test tool
     description: Check formatting
 
   analyze:

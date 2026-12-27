@@ -21,14 +21,14 @@ void main() {
 
       await driver.tap(find.text('Anti-Spam'));
 
-      final payButton = find.text('Pay \$99');
+      final button = find.text('Refresh');
       for (int i = 0; i < 8; i++) {
-        await driver.tap(payButton);
+        await driver.tap(button);
         await Future.delayed(const Duration(milliseconds: 100));
       }
 
       await Future.delayed(const Duration(seconds: 2));
-      await driver.tap(payButton);
+      await driver.tap(button);
       await Future.delayed(const Duration(seconds: 1));
     });
 
