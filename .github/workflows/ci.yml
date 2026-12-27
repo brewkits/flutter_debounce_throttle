@@ -29,7 +29,9 @@ jobs:
           channel: stable
           cache: true
       - run: dart pub global activate melos $MELOS_VERSION
-      - run: melos bootstrap
+      # The first run writes every pubspec_overrides.yaml. Without it, the example
+      # of a pure Dart package may be resolved before its overrides exist.
+      - run: melos bootstrap --no-example && melos bootstrap
       - run: melos run format
       - run: melos run analyze
       - run: dart tool/check_doc_snippets.dart
@@ -102,7 +104,9 @@ jobs:
         with:
           channel: stable
       - run: dart pub global activate melos $MELOS_VERSION
-      - run: melos bootstrap
+      # The first run writes every pubspec_overrides.yaml. Without it, the example
+      # of a pure Dart package may be resolved before its overrides exist.
+      - run: melos bootstrap --no-example && melos bootstrap
       - name: Analyze published code
-        run: melos exec -c 1 --ignore="*example*" -- dart analyze --fatal-infos lib
+        run: melos exec -c 1 --ignore="*example*" --dir-exists=lib -- dart analyze --fatal-infos lib
       - run: melos run test
