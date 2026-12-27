@@ -41,5 +41,7 @@ dev_dependencies:
   flutter_test:
     sdk: flutter
   flutter_lints: ^6.0.0
-  melos: ^7.3.0
+  # Melos 7+ needs pub workspaces, which would raise the SDK floor of every
+  # package, so stay on 6.x (reads melos.yaml).
+  melos: ^6.3.3
 

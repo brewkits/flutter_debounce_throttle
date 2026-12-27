@@ -1,11 +1,13 @@
-import 'package:flutter_test/flutter_test.dart';
-import 'package:flutter_debounce_throttle/flutter_debounce_throttle.dart';
+import 'package:test/test.dart';
+import 'package:dart_debounce_throttle/dart_debounce_throttle.dart';
+
+import 'support/virtual_time.dart';
 
 void main() {
   group('BatchThrottler', () {
     late BatchThrottler batcher;
 
-    test('batches multiple actions', () async {
+    testVirtual('batches multiple actions', () async {
       final executedActions = <int>[];
 
       batcher = BatchThrottler(
@@ -29,7 +31,7 @@ void main() {
       batcher.dispose();
     });
 
-    test('resets timer on each add', () async {
+    testVirtual('resets timer on each add', () async {
       int batchCount = 0;
 
       batcher = BatchThrottler(
@@ -74,7 +76,7 @@ void main() {
       batcher.dispose();
     });
 
-    test('clear() removes pending without executing', () async {
+    testVirtual('clear() removes pending without executing', () async {
       final executedActions = <int>[];
 
       batcher = BatchThrottler(
@@ -117,7 +119,7 @@ void main() {
       batcher.dispose();
     });
 
-    test('hasPending returns correct state', () async {
+    testVirtual('hasPending returns correct state', () async {
       batcher = BatchThrottler(
         duration: const Duration(milliseconds: 50),
         onBatchExecute: (actions) {},
@@ -134,7 +136,7 @@ void main() {
       batcher.dispose();
     });
 
-    test('debugMode logs messages', () async {
+    testVirtual('debugMode logs messages', () async {
       batcher = BatchThrottler(
         duration: const Duration(milliseconds: 50),
         onBatchExecute: (actions) {},
@@ -150,7 +152,7 @@ void main() {
       batcher.dispose();
     });
 
-    test('dispose clears pending actions', () async {
+    testVirtual('dispose clears pending actions', () async {
       final executedActions = <int>[];
 
       batcher = BatchThrottler(
@@ -171,7 +173,7 @@ void main() {
       expect(executedActions, isEmpty);
     });
 
-    test('handles large batches', () async {
+    testVirtual('handles large batches', () async {
       int totalExecuted = 0;
 
       batcher = BatchThrottler(
@@ -191,7 +193,7 @@ void main() {
       batcher.dispose();
     });
 
-    test('multiple batches can be executed sequentially', () async {
+    testVirtual('multiple batches can be executed sequentially', () async {
       int batchCount = 0;
 
       batcher = BatchThrottler(
@@ -216,7 +218,7 @@ void main() {
     // ========================================================================
 
     group('maxBatchSize', () {
-      test('unlimited by default (null)', () async {
+      testVirtual('unlimited by default (null)', () async {
         final executedCounts = <int>[];
 
         batcher = BatchThrottler(
@@ -237,7 +239,7 @@ void main() {
         batcher.dispose();
       });
 
-      test('limits batch size when set', () async {
+      testVirtual('limits batch size when set', () async {
         final executedCounts = <int>[];
 
         batcher = BatchThrottler(
@@ -262,7 +264,7 @@ void main() {
     });
 
     group('BatchOverflowStrategy.dropOldest', () {
-      test('removes oldest when full', () async {
+      testVirtual('removes oldest when full', () async {
         final executedValues = <int>[];
 
         batcher = BatchThrottler(
@@ -289,7 +291,7 @@ void main() {
         batcher.dispose();
       });
 
-      test('maintains correct order after drops', () async {
+      testVirtual('maintains correct order after drops', () async {
         final order = <int>[];
 
         batcher = BatchThrottler(
@@ -317,7 +319,7 @@ void main() {
     });
 
     group('BatchOverflowStrategy.dropNewest', () {
-      test('rejects new when full', () async {
+      testVirtual('rejects new when full', () async {
         final executedValues = <int>[];
 
         batcher = BatchThrottler(
@@ -362,7 +364,7 @@ void main() {
     });
 
     group('BatchOverflowStrategy.flushAndAdd', () {
-      test('flushes batch when full and adds new', () async {
+      testVirtual('flushes batch when full and adds new', () async {
         final batchSizes = <int>[];
         final executedValues = <int>[];
 
@@ -397,7 +399,7 @@ void main() {
         batcher.dispose();
       });
 
-      test('handles continuous overflow', () async {
+      testVirtual('handles continuous overflow', () async {
         final batchSizes = <int>[];
 
         batcher = BatchThrottler(
@@ -424,7 +426,7 @@ void main() {
     });
 
     group('maxBatchSize edge cases', () {
-      test('maxBatchSize of 1 flushes each item', () async {
+      testVirtual('maxBatchSize of 1 flushes each item', () async {
         final batchSizes = <int>[];
 
         batcher = BatchThrottler(
@@ -448,7 +450,7 @@ void main() {
         batcher.dispose();
       });
 
-      test('works with debugMode', () async {
+      testVirtual('works with debugMode', () async {
         batcher = BatchThrottler(
           duration: const Duration(milliseconds: 50),
           maxBatchSize: 2,
@@ -469,7 +471,7 @@ void main() {
     });
 
     group('Real-world scenarios', () {
-      test('log batching with size limit', () async {
+      testVirtual('log batching with size limit', () async {
         final batches = <List<String>>[];
 
         batcher = BatchThrottler(
@@ -499,7 +501,8 @@ void main() {
         batcher.dispose();
       });
 
-      test('event aggregation with dropNewest for backpressure', () async {
+      testVirtual('event aggregation with dropNewest for backpressure',
+          () async {
         var processedCount = 0;
 
         batcher = BatchThrottler(

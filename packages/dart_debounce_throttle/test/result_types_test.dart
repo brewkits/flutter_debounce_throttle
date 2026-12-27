@@ -1,6 +1,8 @@
 import 'package:test/test.dart';
 import 'package:dart_debounce_throttle/dart_debounce_throttle.dart';
 
+import 'support/virtual_time.dart';
+
 void main() {
   // ─── ThrottlerResult ─────────────────────────────────────────────────────
 
@@ -98,7 +100,7 @@ void main() {
     });
 
     group('integration with ConcurrentAsyncThrottler', () {
-      test('drop mode: locked throttler returns dropped', () async {
+      testVirtual('drop mode: locked throttler returns dropped', () async {
         final throttler = ConcurrentAsyncThrottler(
           mode: ConcurrencyMode.drop,
           maxDuration: const Duration(seconds: 5),
@@ -115,7 +117,8 @@ void main() {
         throttler.dispose();
       });
 
-      test('enqueue mode: overflow returns dropped, executed returns executed',
+      testVirtual(
+          'enqueue mode: overflow returns dropped, executed returns executed',
           () async {
         final throttler = ConcurrentAsyncThrottler(
           mode: ConcurrencyMode.enqueue,
@@ -140,7 +143,7 @@ void main() {
         throttler.dispose();
       });
 
-      test('when() enables architecture-clean MVVM pattern', () async {
+      testVirtual('when() enables architecture-clean MVVM pattern', () async {
         final throttler = ConcurrentAsyncThrottler(
           mode: ConcurrencyMode.enqueue,
           maxDuration: const Duration(seconds: 5),

@@ -1,9 +1,11 @@
-import 'package:flutter_test/flutter_test.dart';
-import 'package:flutter_debounce_throttle/flutter_debounce_throttle.dart';
+import 'package:test/test.dart';
+import 'package:dart_debounce_throttle/dart_debounce_throttle.dart';
+
+import 'support/virtual_time.dart';
 
 void main() {
   group('Throttler', () {
-    late Throttler throttler;
+    var throttler = Throttler();
 
     tearDown(() {
       throttler.dispose();
@@ -29,7 +31,7 @@ void main() {
       expect(callCount, 1);
     });
 
-    test('allows calls after duration expires', () async {
+    testVirtual('allows calls after duration expires', () async {
       throttler = Throttler(duration: const Duration(milliseconds: 50));
       int callCount = 0;
 
@@ -67,7 +69,7 @@ void main() {
       expect(callCount, 2);
     });
 
-    test('isThrottled returns correct state', () async {
+    testVirtual('isThrottled returns correct state', () async {
       throttler = Throttler(duration: const Duration(milliseconds: 50));
 
       expect(throttler.isThrottled, false);
@@ -121,7 +123,7 @@ void main() {
       expect(callCount, 3);
     });
 
-    test('callWithDuration uses custom duration', () async {
+    testVirtual('callWithDuration uses custom duration', () async {
       throttler = Throttler(duration: const Duration(milliseconds: 200));
       int callCount = 0;
 

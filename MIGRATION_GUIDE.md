@@ -11,7 +11,7 @@ How to migrate from other libraries to `flutter_debounce_throttle`.
 #### 1. Basic Debounce
 
 **easy_debounce:**
-```dart
+```dart no-check
 import 'package:easy_debounce/easy_debounce.dart';
 
 EasyDebounce.debounce(
@@ -29,7 +29,7 @@ EasyDebounce.cancel('my-debouncer');
 import 'package:flutter_debounce_throttle/flutter_debounce_throttle.dart';
 
 // Option 1: Mixin (Recommended)
-class MyController with EventLimiterMixin {
+class MyController with ChangeNotifier, EventLimiterMixin {
   void onSearch() {
     debounce('my-debouncer', () => print('Debounced!'),
       duration: Duration(milliseconds: 500));
@@ -41,7 +41,9 @@ class MyController with EventLimiterMixin {
     super.dispose();
   }
 }
+```
 
+```dart
 // Option 2: Debouncer directly
 final debouncer = Debouncer(duration: Duration(milliseconds: 500));
 debouncer.call(() => print('Debounced!'));
@@ -51,7 +53,7 @@ debouncer.dispose();
 #### 2. Async Debounce
 
 **easy_debounce:**
-```dart
+```dart no-check
 // No direct async support
 EasyDebounce.debounce(
   'search',
@@ -67,6 +69,8 @@ EasyDebounce.debounce(
 ```dart
 // Option 1: Mixin (Recommended)
 class SearchController with EventLimiterMixin {
+  void updateResults(List<User> users) {/* ... */}
+
   Future<void> onSearch(String query) async {
     final results = await debounceAsync(
       'search',
@@ -80,12 +84,14 @@ class SearchController with EventLimiterMixin {
     }
   }
 }
+```
 
+```dart
 // Option 2: AsyncDebouncer
 final debouncer = AsyncDebouncer(duration: Duration(milliseconds: 500));
 final results = await debouncer(() async => api.search(query));
 if (results != null) {
-  updateResults(results);
+  showUsers(results);
 }
 ```
 
@@ -93,11 +99,10 @@ if (results != null) {
 
 | Feature | easy_debounce | flutter_debounce_throttle |
 |---------|---------------|---------------------------|
-| Async support | ❌ | ✅ Auto-cancel stale requests |
+| Async support | ❌ | ✅ Outdated results are ignored |
 | Type safety | ⚠️ String ID only | ✅ Generic types |
-| Lifecycle safe | ❌ Manual | ✅ Auto dispose |
+| Clean-up | ❌ `cancel(id)` | ✅ Automatic in widgets, `cancelAll()` in the mixin |
 | Loading state | ❌ | ✅ Built-in |
-| Throttle support | ❌ | ✅ |
 | Stream support | ❌ | ✅ |
 | Hooks support | ❌ | ✅ |
 | Server-side | ❌ | ✅ Pure Dart |
@@ -108,7 +113,7 @@ if (results != null) {
 
 ### Before (Manual Timer)
 
-```dart
+```dart no-check
 class SearchWidget extends StatefulWidget {
   @override
   _SearchWidgetState createState() => _SearchWidgetState();
@@ -155,7 +160,7 @@ class SearchWidget extends StatelessWidget {
       duration: Duration(milliseconds: 500),
       builder: (context, debounce) => TextField(
         onChanged: (query) => debounce(() {
-          // Mounted check is automatic
+          // Not called after the widget is removed
           // search logic
         })?.call(),
       ),
@@ -187,8 +192,8 @@ class SearchController with ChangeNotifier, EventLimiterMixin {
 
 | Manual Timer Problem | flutter_debounce_throttle |
 |----------------------|---------------------------|
-| Forgetting cancel → Memory leak | ✅ Auto dispose |
-| Missing mounted check → Crash | ✅ Auto mounted check |
+| Forgetting cancel | ✅ Automatic in widgets |
+| Missing mounted check | ✅ Built into the widgets |
 | Boilerplate code | ✅ One-liner |
 | Hard to test | ✅ Easy to test with Mixin |
 | No loading state | ✅ Built-in isLoading |
@@ -199,7 +204,7 @@ class SearchController with ChangeNotifier, EventLimiterMixin {
 
 ### Before (rxdart)
 
-```dart
+```dart no-check
 import 'package:rxdart/rxdart.dart';
 
 class SearchBloc {
@@ -233,7 +238,7 @@ class SearchBloc {
 ```dart
 import 'package:flutter_debounce_throttle/flutter_debounce_throttle.dart';
 
-class SearchBloc with EventLimiterMixin {
+class SearchBloc with ChangeNotifier, EventLimiterMixin {
   List<User> results = [];
   bool isLoading = false;
 
@@ -254,6 +259,7 @@ class SearchBloc with EventLimiterMixin {
     }
   }
 
+  @override
   void dispose() {
     cancelAll();
     super.dispose();
@@ -273,7 +279,7 @@ class SearchBloc with EventLimiterMixin {
 
 ### Before (Custom)
 
-```dart
+```dart no-check
 class ThrottledButton extends StatefulWidget {
   final VoidCallback onPressed;
   final Duration throttleDuration;
@@ -334,7 +340,9 @@ ThrottledInkWell(
     child: Text('Submit'),
   ),
 )
+```
 
+```dart
 // Option 2: ThrottledBuilder (more flexible)
 ThrottledBuilder(
   duration: Duration(milliseconds: 500),
@@ -353,12 +361,12 @@ ThrottledBuilder(
 
 ```yaml
 dependencies:
-  flutter_debounce_throttle: ^2.4.4
+  flutter_debounce_throttle: ^2.4.7
 ```
 
 ### Step 2: Update imports
 
-```dart
+```dart no-check
 // Remove
 // import 'package:easy_debounce/easy_debounce.dart';
 
@@ -388,14 +396,14 @@ class MyController extends ChangeNotifier
 ```
 
 **In a Widget:**
-```dart
+```dart no-check
 // Replace Timer logic with DebouncedBuilder or ThrottledBuilder
 ```
 
 ### Step 4: Verify
 
 - Run the app — no crashes
-- Navigate back and forth — no memory leaks
+- Leave a page while a call is pending — no errors
 - Test hot reload
 
 ---
@@ -406,9 +414,9 @@ class MyController extends ChangeNotifier
 
 **Cause:** Callback fires after widget has been disposed.
 
-```dart
+```dart no-check
 // Bad
-debouncer.run(() {
+debouncer.call(() {
   setState(() {}); // May crash
 });
 
@@ -419,17 +427,14 @@ debouncer.call(() {
   }
 });
 
-// Best: Use DebouncedBuilder (auto-checks mounted)
-DebouncedBuilder(
-  builder: (context, debounce) => ...,
-)
+// Best: use a widget such as DebouncedBuilder, which checks this for you
 ```
 
-### Memory leak with dynamic IDs
+### Callbacks still fire after the controller is gone
 
-**Cause:** Forgetting to dispose when using dynamic IDs.
+**Cause:** `EventLimiterMixin` does not know when your class is disposed.
 
-```dart
+```dart no-check
 @override
 void dispose() {
   cancelAll(); // Required!

@@ -13,11 +13,15 @@ import 'package:riverpod/riverpod.dart';
 ///
 /// ---
 ///
+/// In a notifier, declare the field `late`, **not** `late final`: Riverpod keeps
+/// the notifier instance and runs `build()` again on every rebuild, so a
+/// `late final` field throws a `LateInitializationError` the second time.
+///
 /// ### Notifier (code-gen or manual)
 /// ```dart
 /// @riverpod
 /// class SearchNotifier extends _$SearchNotifier {
-///   late final EventLimiterController _limiter;
+///   late EventLimiterController _limiter;
 ///
 ///   @override
 ///   SearchState build() {
@@ -38,7 +42,7 @@ import 'package:riverpod/riverpod.dart';
 /// ```dart
 /// @riverpod
 /// class OrderNotifier extends _$OrderNotifier {
-///   late final EventLimiterController _limiter;
+///   late EventLimiterController _limiter;
 ///
 ///   @override
 ///   Future<Order?> build() async {
@@ -118,8 +122,9 @@ class EventLimiterController {
     Duration? duration,
   }) {
     if (_disposed) return;
-    _debouncers[id] ??= Debouncer(duration: duration);
-    _debouncers[id]!.call(action);
+    final limiter = _debouncers[id] ??= Debouncer(duration: duration);
+    if (duration != null) limiter.duration = duration;
+    limiter.call(action);
   }
 
   // ─── Throttle ─────────────────────────────────────────────────────────────
@@ -135,8 +140,9 @@ class EventLimiterController {
     Duration? duration,
   }) {
     if (_disposed) return;
-    _throttlers[id] ??= Throttler(duration: duration);
-    _throttlers[id]!.call(action);
+    final limiter = _throttlers[id] ??= Throttler(duration: duration);
+    if (duration != null) limiter.duration = duration;
+    limiter.call(action);
   }
 
   // ─── Async Debounce ───────────────────────────────────────────────────────
@@ -156,8 +162,9 @@ class EventLimiterController {
     Duration? duration,
   }) {
     if (_disposed) return Future.value(null);
-    _asyncDebouncers[id] ??= AsyncDebouncer(duration: duration);
-    return _asyncDebouncers[id]!.call<T>(action);
+    final limiter = _asyncDebouncers[id] ??= AsyncDebouncer(duration: duration);
+    if (duration != null) limiter.duration = duration;
+    return limiter.call<T>(action);
   }
 
   /// Debounce an async operation by [id], returning a [DebounceResult].
@@ -178,8 +185,9 @@ class EventLimiterController {
     Duration? duration,
   }) {
     if (_disposed) return Future.value(DebounceResult<T>.cancelled());
-    _asyncDebouncers[id] ??= AsyncDebouncer(duration: duration);
-    return _asyncDebouncers[id]!.callWithResult<T>(action);
+    final limiter = _asyncDebouncers[id] ??= AsyncDebouncer(duration: duration);
+    if (duration != null) limiter.duration = duration;
+    return limiter.callWithResult<T>(action);
   }
 
   // ─── Async Throttle ───────────────────────────────────────────────────────
@@ -197,8 +205,10 @@ class EventLimiterController {
     Duration? maxDuration,
   }) {
     if (_disposed) return Future.value();
-    _asyncThrottlers[id] ??= AsyncThrottler(maxDuration: maxDuration);
-    return _asyncThrottlers[id]!.call(action);
+    final limiter =
+        _asyncThrottlers[id] ??= AsyncThrottler(maxDuration: maxDuration);
+    if (maxDuration != null) limiter.maxDuration = maxDuration;
+    return limiter.call(action);
   }
 
   // ─── Control ──────────────────────────────────────────────────────────────

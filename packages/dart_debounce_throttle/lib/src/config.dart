@@ -43,14 +43,20 @@ class DebounceThrottleConfig {
 
   static final _config = EventLimiterConfig._();
 
+  // Tells "argument omitted" apart from an explicit null.
+  static const _unchanged = Duration(microseconds: -1);
+
   /// Initialize global configuration.
   ///
   /// Call this once at app startup, before creating any event limiters.
+  ///
+  /// Omitted arguments keep their current value. Pass
+  /// `limiterAutoCleanupTTL: null` to turn auto-cleanup off.
   static void init({
     Duration? defaultDebounceDuration,
     Duration? defaultThrottleDuration,
     Duration? defaultAsyncTimeout,
-    Duration? limiterAutoCleanupTTL,
+    Duration? limiterAutoCleanupTTL = _unchanged,
     int? limiterAutoCleanupThreshold,
     bool enableDebugLog = false,
     LogLevel logLevel = LogLevel.none,
@@ -65,7 +71,7 @@ class DebounceThrottleConfig {
     if (defaultAsyncTimeout != null) {
       _config._defaultAsyncTimeout = defaultAsyncTimeout;
     }
-    if (limiterAutoCleanupTTL != null) {
+    if (limiterAutoCleanupTTL != _unchanged) {
       _config._limiterAutoCleanupTTL = limiterAutoCleanupTTL;
     }
     if (limiterAutoCleanupThreshold != null) {

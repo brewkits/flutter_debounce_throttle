@@ -24,23 +24,22 @@ Practical patterns and recommendations for common use cases.
 Prevent double clicks and duplicate submissions.
 
 ```dart
-// BEST: ThrottledInkWell for one-time setup
+// Starts a request: locked until it ends, with a loading flag
+AsyncThrottledCallbackBuilder(
+  onPressed: () => submitOrder(),
+  onError: (error, stackTrace) => showError(error),
+  builder: (context, submit, isLoading) => ElevatedButton(
+    onPressed: isLoading ? null : submit,
+    child: Text(isLoading ? 'Sending...' : 'Submit'),
+  ),
+);
+
+// Only navigates or toggles something: a fixed delay is enough
 ThrottledInkWell(
   duration: 500.ms,
-  onTap: () => submitOrder(),
-  child: Text('Submit'),
-)
-
-// GOOD: Throttler with wrap()
-final _submitThrottler = Throttler(duration: 500.ms);
-
-ElevatedButton(
-  onPressed: _submitThrottler.wrap(() => submitOrder()),
-  child: Text('Submit'),
-)
-
-// AVOID: AsyncThrottler without loading indicator
-// User can't see why button "doesn't work"
+  onTap: () => openDetails(),
+  child: Text('Details'),
+);
 ```
 
 ---
@@ -50,12 +49,12 @@ ElevatedButton(
 Wait for user to stop typing before making API calls.
 
 ```dart
-// BEST: DebouncedQueryBuilder with loading state
+// In a widget: with loading state, outdated results are ignored
 DebouncedQueryBuilder<List<User>>(
   duration: 300.ms,
   onQuery: (text) async => await api.search(text),
   onResult: (users) => setState(() => _users = users),
-  onError: (e) => showError(e),
+  onError: (error, stackTrace) => showError(error),
   builder: (context, search, isLoading) => TextField(
     onChanged: search,
     decoration: InputDecoration(
@@ -64,19 +63,6 @@ DebouncedQueryBuilder<List<User>>(
         : Icon(Icons.search),
     ),
   ),
-)
-
-// GOOD: Debouncer for simple cases
-final _searchDebouncer = Debouncer(duration: 300.ms);
-
-TextField(
-  onChanged: (text) => _searchDebouncer.call(() => search(text)),
-)
-
-// TIP: Use ConcurrencyMode.replace to cancel old searches
-final _searchController = ConcurrentAsyncThrottler(
-  mode: ConcurrencyMode.replace,
-  maxDuration: 10.seconds,
 );
 ```
 
@@ -87,15 +73,14 @@ final _searchController = ConcurrentAsyncThrottler(
 Validate input after user stops editing.
 
 ```dart
-// BEST: Debouncer with trailing edge (default)
-final _validator = Debouncer(duration: 300.ms);
+final validator = Debouncer(duration: 300.ms);
 
 TextFormField(
-  onChanged: (value) => _validator.call(() => validateEmail(value)),
-)
+  onChanged: (value) => validator.call(() => validateEmail(value)),
+);
 
-// ALTERNATIVE: Leading + Trailing for immediate + final validation
-final _validator = Debouncer(
+// Or check at once and again after the pause
+final eagerValidator = Debouncer(
   duration: 300.ms,
   leading: true,   // Immediate feedback
   trailing: true,  // Final validation after pause
@@ -106,51 +91,45 @@ final _validator = Debouncer(
 
 ## API Rate Limiting
 
-Server-side rate limiting with burst capacity.
+Allow bursts, but keep an average rate.
 
 ```dart
-// BEST: RateLimiter for burst-capable rate limiting
-final _apiLimiter = RateLimiter(
-  maxTokens: 100,        // Allow burst of 100
+final limiter = RateLimiter(
+  maxTokens: 100,        // Allow a burst of 100
   refillRate: 10,        // 10 requests/second sustained
   refillInterval: 1.seconds,
 );
 
-Future<Response> handleRequest(Request req) async {
-  if (!_apiLimiter.tryAcquire()) {
-    return Response.tooManyRequests(
-      retryAfter: _apiLimiter.timeUntilNextToken,
-    );
+Future<void> sync() async {
+  if (!limiter.tryAcquire()) {
+    showRetry(limiter.timeUntilNextToken);
+    return;
   }
-  return await processRequest(req);
+  await api.sync();
 }
-
-// GOOD: Simple Throttler for fixed-rate limiting
-final _throttler = Throttler(duration: 100.ms); // 10 req/s max
 ```
+
+On a server, keep one limiter per client. Choose a key that the client cannot make up, such as the authenticated user ID. The `X-Forwarded-For` header is sent by the client: only use it if your own proxy sets it, and then only the part your proxy added.
+
+`DistributedRateLimiter` shares the state through a store such as Redis. It reads and writes in two steps, so several servers can together let some extra requests through. For a strict limit, use the [Lua script example](../example/server_demo/redis_rate_limiter/). While the store is unreachable requests are allowed; use `onError` of the store to be told, or throw from it to reject them.
 
 ---
 
 ## Scroll/Resize Events
 
-Handle high-frequency events efficiently.
-
 ```dart
-// BEST: HighFrequencyThrottler for 60fps
-final _scrollThrottler = HighFrequencyThrottler(
-  duration: 16.ms, // ~60fps
-);
+final scrollThrottler = HighFrequencyThrottler(duration: 16.ms); // ~60 per second
 
 NotificationListener<ScrollNotification>(
   onNotification: (notification) {
-    _scrollThrottler.call(() => updateParallax(notification.metrics.pixels));
+    scrollThrottler.call(() => updateParallax(notification.metrics.pixels));
     return false;
   },
-  child: ListView(...),
-)
-
-// AVOID: Regular Throttler (uses Timer, less precise)
+  child: ListView(),
+);
 ```
+
+It compares timestamps and creates no timers. There is no trailing call, so handle `ScrollEndNotification` yourself if the final position matters.
 
 ---
 
@@ -159,16 +138,14 @@ NotificationListener<ScrollNotification>(
 Send messages in order, handle backpressure.
 
 ```dart
-// BEST: ConcurrentAsyncThrottler with enqueue mode
-final _chatSender = ConcurrentAsyncThrottler(
+final chatSender = ConcurrentAsyncThrottler(
   mode: ConcurrencyMode.enqueue,  // Preserve order
-  maxDuration: 30.seconds,
-  maxQueueSize: 20,               // Prevent memory buildup
+  maxQueueSize: 20,               // Limit memory use
   queueOverflowStrategy: QueueOverflowStrategy.dropOldest,
 );
 
 void sendMessage(String text) {
-  _chatSender.call(() async => await api.sendMessage(text));
+  chatSender.call(() async => await api.sendMessage(text));
 }
 ```
 
@@ -179,156 +156,107 @@ void sendMessage(String text) {
 Save only the final version after rapid edits.
 
 ```dart
-// BEST: ConcurrentAsyncThrottler with keepLatest mode
-final _autoSaver = ConcurrentAsyncThrottler(
-  mode: ConcurrencyMode.keepLatest,  // Only save final version
-  maxDuration: 30.seconds,
+final autoSaver = ConcurrentAsyncThrottler(
+  mode: ConcurrencyMode.keepLatest,
 );
 
 void onDocumentChanged(Document doc) {
-  _autoSaver.call(() async => await api.saveDraft(doc));
+  autoSaver.call(() async => await api.saveDraft(doc));
 }
 
-// Result: Multiple rapid edits -> Only first + last saved
+// While a save is running, only the latest edit waits; it is saved next.
 ```
+
+Make the request itself time out in less than 15 seconds. After that (or after your own `maxDuration`) the limiter unlocks, and a new save could overlap with the old one.
 
 ---
 
 ## Analytics Batching
 
-Group multiple events into single network call.
-
 ```dart
-// BEST: BatchThrottler with size limit
-final _analyticsBatcher = BatchThrottler(
+final events = <AnalyticsEvent>[];
+
+final batcher = BatchThrottler(
   duration: 2.seconds,
-  maxBatchSize: 50,  // Prevent memory issues
-  overflowStrategy: BatchOverflowStrategy.flushAndAdd,
-  onBatchExecute: (actions) async {
-    final events = actions.map((a) => a()).toList();
-    await analytics.trackBatch(events);
+  maxWait: 10.seconds, // also send while events keep coming
+  onBatchExecute: (actions) {
+    for (final action in actions) {
+      action(); // fills `events`
+    }
+    analytics.trackBatch(List.of(events));
+    events.clear();
   },
 );
 
 void trackEvent(String name) {
-  _analyticsBatcher(() => AnalyticsEvent(name));
+  batcher(() => events.add(AnalyticsEvent(name)));
 }
 ```
+
+Call `batcher.flush()` before the app goes to the background.
 
 ---
 
 ## Quick Reference
 
-| Use Case | Recommended Limiter | Mode/Options |
-|----------|---------------------|--------------|
-| Button anti-spam | `Throttler` / `ThrottledInkWell` | - |
-| Search input | `Debouncer` + `ConcurrentAsyncThrottler` | `replace` mode |
-| Form validation | `Debouncer` | `leading + trailing` |
-| API rate limiting | `RateLimiter` | Token bucket |
-| Scroll/resize | `HighFrequencyThrottler` | 16ms for 60fps |
-| Chat messages | `ConcurrentAsyncThrottler` | `enqueue` mode |
-| Auto-save | `ConcurrentAsyncThrottler` | `keepLatest` mode |
-| Analytics | `BatchThrottler` | `maxBatchSize` |
+| Use case | Use | Options |
+|----------|-----|---------|
+| Button that starts a request | `AsyncThrottledCallbackBuilder` | - |
+| Button that only navigates | `ThrottledInkWell` | - |
+| Search input | `DebouncedQueryBuilder` | - |
+| Form validation | `Debouncer` | - |
+| API budget | `RateLimiter` | burst and rate |
+| Scroll/resize | `HighFrequencyThrottler` | 16ms for ~60 per second |
+| Chat messages | `ConcurrentAsyncThrottler` | `enqueue` |
+| Auto-save | `ConcurrentAsyncThrottler` | `keepLatest` |
+| Analytics | `BatchThrottler` | `maxWait` |
 
 ---
 
 ## Memory Management
 
-Prevent memory leaks when using EventLimiterMixin with dynamic IDs.
-
-### The Problem
+With `EventLimiterMixin`, every new ID creates a limiter that stays until it is removed:
 
 ```dart
-// ⚠️ Memory leak pattern:
-class InfiniteScrollController with EventLimiterMixin {
+class FeedController with EventLimiterMixin {
   void onLike(String postId) {
-    debounce('like_$postId', () => api.like(postId));  // Creates new limiter per post
+    debounce('like_$postId', () => api.like(postId)); // one limiter per post
   }
-}
-// After scrolling 1000 posts → 1000 limiters in memory → OOM crash
-```
 
-### The Solution: Auto-Cleanup (Enabled by Default in v2.3.0+)
-
-**BEST: Rely on default auto-cleanup (no config needed)**
-```dart
-class SmartController with EventLimiterMixin {
-  void onLike(String postId) {
-    debounce('like_$postId', () => api.like(postId));
-    // ✅ Auto-cleanup removes limiters unused for 10+ minutes
-    // ✅ Triggers when limiter count exceeds 100
-    // ✅ Zero configuration required!
-  }
+  void onPostDeleted(String postId) => remove('like_$postId');
 }
 ```
 
-**ALTERNATIVE: Use static IDs**
-```dart
-class StaticController with EventLimiterMixin {
-  void onLike(String postId) {
-    debounce('like_action', () => api.like(postId));  // Reuses same limiter
-    // ✅ No memory leak possible
-  }
-}
-```
+Limiters that were not used for 10 minutes are removed once there are more than 100, so this does not grow forever. Both values can be changed with `DebounceThrottleConfig.init`.
+
+Do not share one ID between different items: with `debounce('like', ...)`, liking a second post within the delay would cancel the first like.
 
 ---
 
 ## Common Mistakes
 
-### DO
-
 ```dart
-// Dispose in StatefulWidget
-@override
-void dispose() {
-  _throttler.dispose();
-  super.dispose();
+class _FormState extends State<FormPage> {
+  // DO create limiters once, not in build()
+  final _throttler = Throttler(duration: const Duration(milliseconds: 500));
+
+  // DO dispose what you created
+  @override
+  void dispose() {
+    _throttler.dispose();
+    super.dispose();
+  }
+
+  // DO use wrap() where a VoidCallback is expected
+  @override
+  Widget build(BuildContext context) => TextButton(
+        onPressed: _throttler.wrap(() => openDetails()),
+        child: const Text('Details'),
+      );
 }
-
-// Use wrap() for VoidCallback
-onPressed: throttler.wrap(() => submit())
-
-// Use unique IDs in Mixin
-debounce('search', () => performSearch());
-debounce('validate', () => validateForm()); // Different ID!
-
-// Always set maxDuration for async throttlers
-final throttler = AsyncThrottler(maxDuration: Duration(seconds: 10));
-
-// Handle errors in async callbacks
-DebouncedQueryBuilder(
-  onQuery: (text) async => await api.search(text),
-  onError: (e) => showErrorSnackbar(e), // Don't forget!
-)
 ```
 
-### DON'T
-
-```dart
-// Create limiters in build method
-Widget build(context) {
-  final throttler = Throttler(...); // Creates new every build!
-}
-
-// Forget to dispose -> Memory leak!
-
-// Use same ID for different operations
-debounce('action', () => search());
-debounce('action', () => validate()); // Conflicts!
-
-// Use drop mode without loading indicator
-ConcurrentAsyncThrottler(mode: ConcurrencyMode.drop) // Show loading!
-
-// Skip maxDuration on async throttlers
-AsyncThrottler() // If API hangs, UI locked forever!
-```
-
-### Recommended Timeout Values
-
-| Use Case | Recommended `maxDuration` |
-|----------|---------------------------|
-| Button click API call | 10-30 seconds |
-| Form submission | 30-60 seconds |
-| File upload | 5-10 minutes |
-| Background sync | Handle separately |
+- **Different work, different ID.** `debounce('action', search)` and `debounce('action', validate)` cancel each other.
+- **Show that a button is busy.** A tap that is dropped without feedback looks like a bug.
+- **Update state after the `await`, not inside the action.** The action runs to its end even when its result is outdated.
+- **Know what `maxDuration` does.** It unlocks the limiter but does not stop the action. See the [FAQ](../FAQ.md#what-does-maxduration-do).

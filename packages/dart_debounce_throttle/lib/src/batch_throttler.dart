@@ -91,6 +91,13 @@ class BatchThrottler with EventLimiterLogging {
   final Duration duration;
   final void Function(List<VoidCallback> actions) onBatchExecute;
 
+  /// Longest time an action may wait before the batch is flushed.
+  ///
+  /// [duration] restarts on every call, so under steady traffic the batch would
+  /// otherwise only be flushed once the calls pause (or [maxBatchSize] is hit).
+  /// Null means no limit (default for backward compatibility).
+  final Duration? maxWait;
+
   /// Maximum number of actions to hold in the batch.
   /// When reached, [overflowStrategy] determines behavior.
   /// Null means unlimited (default for backward compatibility).
@@ -106,11 +113,13 @@ class BatchThrottler with EventLimiterLogging {
   final String? name;
 
   Timer? _timer;
+  Timer? _maxWaitTimer;
   final List<VoidCallback> _pendingActions = [];
 
   BatchThrottler({
     required this.duration,
     required this.onBatchExecute,
+    this.maxWait,
     this.maxBatchSize,
     this.overflowStrategy = BatchOverflowStrategy.flushAndAdd,
     this.debugMode = false,
@@ -152,13 +161,24 @@ class BatchThrottler with EventLimiterLogging {
     // Reset timer
     _timer?.cancel();
     _timer = Timer(duration, _executeBatch);
+    if (maxWait != null) {
+      _maxWaitTimer ??= Timer(maxWait!, _executeBatch);
+    }
   }
 
   /// Alias for [call]. Prefer using `call()` or callable syntax.
-  @Deprecated('Use call() instead. Will be removed in v2.0.0')
+  @Deprecated('Use call() instead. Will be removed in 3.0.0')
   void add(VoidCallback action) => call(action);
 
+  void _cancelTimers() {
+    _timer?.cancel();
+    _timer = null;
+    _maxWaitTimer?.cancel();
+    _maxWaitTimer = null;
+  }
+
   void _executeBatch() {
+    _cancelTimers();
     if (_pendingActions.isEmpty) return;
 
     debugLog('Executing batch of ${_pendingActions.length} actions');
@@ -174,23 +194,17 @@ class BatchThrottler with EventLimiterLogging {
   }
 
   /// Force immediate batch execution.
-  void flush() {
-    _timer?.cancel();
-    _timer = null;
-    _executeBatch();
-  }
+  void flush() => _executeBatch();
 
   /// Clear pending actions without executing.
   void clear() {
     debugLog('Clearing ${_pendingActions.length} pending actions');
-    _timer?.cancel();
-    _timer = null;
+    _cancelTimers();
     _pendingActions.clear();
   }
 
   void dispose() {
-    _timer?.cancel();
-    _timer = null;
+    _cancelTimers();
     _pendingActions.clear();
   }
 

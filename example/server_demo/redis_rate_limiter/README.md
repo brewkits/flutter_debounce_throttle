@@ -176,6 +176,7 @@ late final Command redisCommand;
 
 Handler rateLimitMiddleware(Handler handler) {
   return (context) async {
+    // Only trust this header if your own proxy sets it: clients can forge it.
     final ip = context.request.headers['x-forwarded-for'] ??
                context.request.headers['x-real-ip'] ??
                'unknown';
@@ -214,6 +215,7 @@ import 'package:redis/redis.dart';
 Middleware rateLimitMiddleware(RedisRateLimiterStore store) {
   return (Handler handler) {
     return (Request request) async {
+      // Only trust this header if your own proxy sets it: clients can forge it.
       final ip = request.headers['x-forwarded-for'] ?? 'unknown';
 
       final limiter = DistributedRateLimiter(

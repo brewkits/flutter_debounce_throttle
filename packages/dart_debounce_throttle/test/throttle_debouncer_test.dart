@@ -1,9 +1,11 @@
-import 'package:flutter_test/flutter_test.dart';
-import 'package:flutter_debounce_throttle/flutter_debounce_throttle.dart';
+import 'package:test/test.dart';
+import 'package:dart_debounce_throttle/dart_debounce_throttle.dart';
+
+import 'support/virtual_time.dart';
 
 void main() {
   group('ThrottleDebouncer', () {
-    late ThrottleDebouncer throttleDebouncer;
+    var throttleDebouncer = ThrottleDebouncer();
 
     tearDown(() {
       throttleDebouncer.dispose();
@@ -20,7 +22,7 @@ void main() {
       expect(callCount, 1);
     });
 
-    test('executes trailing edge after duration', () async {
+    testVirtual('executes trailing edge after duration', () async {
       throttleDebouncer = ThrottleDebouncer(
         duration: const Duration(milliseconds: 50),
       );
@@ -37,7 +39,7 @@ void main() {
       expect(callCount, 2); // Trailing edge
     });
 
-    test('only executes last callback on trailing edge', () async {
+    testVirtual('only executes last callback on trailing edge', () async {
       throttleDebouncer = ThrottleDebouncer(
         duration: const Duration(milliseconds: 50),
       );
@@ -54,7 +56,7 @@ void main() {
       expect(lastValue, 'third'); // Trailing edge with last callback
     });
 
-    test('no trailing if only one call', () async {
+    testVirtual('no trailing if only one call', () async {
       throttleDebouncer = ThrottleDebouncer(
         duration: const Duration(milliseconds: 50),
       );
@@ -86,7 +88,7 @@ void main() {
       expect(callCount, 2);
     });
 
-    test('cancel prevents trailing execution', () async {
+    testVirtual('cancel prevents trailing execution', () async {
       throttleDebouncer = ThrottleDebouncer(
         duration: const Duration(milliseconds: 50),
       );
@@ -104,7 +106,7 @@ void main() {
       expect(callCount, 1); // No trailing edge
     });
 
-    test('works with rapid calls', () async {
+    testVirtual('works with rapid calls', () async {
       throttleDebouncer = ThrottleDebouncer(
         duration: const Duration(milliseconds: 50),
       );
@@ -121,7 +123,7 @@ void main() {
       expect(callCount, 2); // Leading + trailing
     });
 
-    test('isPending returns correct state', () async {
+    testVirtual('isPending returns correct state', () async {
       throttleDebouncer = ThrottleDebouncer(
         duration: const Duration(milliseconds: 50),
       );
@@ -146,7 +148,7 @@ void main() {
       expect(callCount, 1);
     });
 
-    test('dispose prevents trailing execution', () async {
+    testVirtual('dispose prevents trailing execution', () async {
       throttleDebouncer = ThrottleDebouncer(
         duration: const Duration(milliseconds: 50),
       );
@@ -162,7 +164,7 @@ void main() {
       expect(callCount, 1); // Only leading, no trailing
     });
 
-    test('consecutive bursts work correctly', () async {
+    testVirtual('consecutive bursts work correctly', () async {
       throttleDebouncer = ThrottleDebouncer(
         duration: const Duration(milliseconds: 50),
       );

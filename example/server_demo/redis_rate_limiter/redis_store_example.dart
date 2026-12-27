@@ -64,6 +64,7 @@ import 'package:dart_debounce_throttle/dart_debounce_throttle.dart';
 ///
 /// Handler rateLimitMiddleware(Handler handler) {
 ///   return (context) async {
+///     // Only trust this header if your own proxy sets it: clients can forge it.
 ///     final ip = context.request.headers['x-forwarded-for'] ?? 'unknown';
 ///     final limiter = DistributedRateLimiter(
 ///       key: 'ip:$ip',

@@ -1,15 +1,17 @@
-import 'package:flutter_test/flutter_test.dart';
-import 'package:flutter_debounce_throttle/flutter_debounce_throttle.dart';
+import 'package:test/test.dart';
+import 'package:dart_debounce_throttle/dart_debounce_throttle.dart';
+
+import 'support/virtual_time.dart';
 
 void main() {
   group('Debouncer', () {
-    late Debouncer debouncer;
+    var debouncer = Debouncer();
 
     tearDown(() {
       debouncer.dispose();
     });
 
-    test('delays execution until pause', () async {
+    testVirtual('delays execution until pause', () async {
       debouncer = Debouncer(duration: const Duration(milliseconds: 50));
       int callCount = 0;
 
@@ -20,7 +22,7 @@ void main() {
       expect(callCount, 1);
     });
 
-    test('resets timer on each call', () async {
+    testVirtual('resets timer on each call', () async {
       debouncer = Debouncer(duration: const Duration(milliseconds: 50));
       int callCount = 0;
 
@@ -36,7 +38,7 @@ void main() {
       expect(callCount, 1);
     });
 
-    test('only executes last callback', () async {
+    testVirtual('only executes last callback', () async {
       debouncer = Debouncer(duration: const Duration(milliseconds: 50));
       String lastValue = '';
 
@@ -56,7 +58,7 @@ void main() {
       expect(callCount, 1);
     });
 
-    test('cancel() prevents execution', () async {
+    testVirtual('cancel() prevents execution', () async {
       debouncer = Debouncer(duration: const Duration(milliseconds: 50));
       int callCount = 0;
 
@@ -67,7 +69,7 @@ void main() {
       expect(callCount, 0);
     });
 
-    test('isPending returns correct state', () async {
+    testVirtual('isPending returns correct state', () async {
       debouncer = Debouncer(duration: const Duration(milliseconds: 50));
 
       expect(debouncer.isPending, false);
@@ -79,7 +81,7 @@ void main() {
       expect(debouncer.isPending, false);
     });
 
-    test('uses global config duration when not specified', () async {
+    testVirtual('uses global config duration when not specified', () async {
       DebounceThrottleConfig.init(
         defaultDebounceDuration: const Duration(milliseconds: 50),
       );
@@ -108,7 +110,7 @@ void main() {
       expect(callCount, 1); // Immediate execution
     });
 
-    test('callWithDuration uses custom duration', () async {
+    testVirtual('callWithDuration uses custom duration', () async {
       debouncer = Debouncer(duration: const Duration(milliseconds: 200));
       int callCount = 0;
 
@@ -121,7 +123,7 @@ void main() {
       expect(callCount, 1);
     });
 
-    test('onMetrics callback is called', () async {
+    testVirtual('onMetrics callback is called', () async {
       Duration? metricsDuration;
       bool? metricsCancelled;
 
@@ -144,7 +146,7 @@ void main() {
       expect(metricsCancelled, false); // Second call completed
     });
 
-    test('debugMode logs messages', () async {
+    testVirtual('debugMode logs messages', () async {
       debouncer = Debouncer(
         duration: const Duration(milliseconds: 50),
         debugMode: true,
@@ -156,7 +158,7 @@ void main() {
       await Future.delayed(const Duration(milliseconds: 60));
     });
 
-    test('dispose prevents further executions', () async {
+    testVirtual('dispose prevents further executions', () async {
       debouncer = Debouncer(duration: const Duration(milliseconds: 50));
       int callCount = 0;
 
@@ -167,7 +169,7 @@ void main() {
       expect(callCount, 0);
     });
 
-    test('can be reused after execution', () async {
+    testVirtual('can be reused after execution', () async {
       debouncer = Debouncer(duration: const Duration(milliseconds: 50));
       int callCount = 0;
 
@@ -180,7 +182,7 @@ void main() {
       expect(callCount, 2);
     });
 
-    test('handles rapid successive calls', () async {
+    testVirtual('handles rapid successive calls', () async {
       debouncer = Debouncer(duration: const Duration(milliseconds: 50));
       int callCount = 0;
 
@@ -197,7 +199,7 @@ void main() {
     // ========================================================================
 
     group('Leading Edge (leading: true)', () {
-      test('executes immediately on first call', () async {
+      testVirtual('executes immediately on first call', () async {
         debouncer = Debouncer(
           duration: const Duration(milliseconds: 50),
           leading: true,
@@ -215,7 +217,7 @@ void main() {
         expect(callCount, 1);
       });
 
-      test('blocks subsequent calls during debounce window', () async {
+      testVirtual('blocks subsequent calls during debounce window', () async {
         debouncer = Debouncer(
           duration: const Duration(milliseconds: 50),
           leading: true,
@@ -233,7 +235,7 @@ void main() {
         expect(callCount, 1);
       });
 
-      test('allows new leading call after debounce window', () async {
+      testVirtual('allows new leading call after debounce window', () async {
         debouncer = Debouncer(
           duration: const Duration(milliseconds: 50),
           leading: true,
@@ -267,7 +269,7 @@ void main() {
     });
 
     group('Trailing Edge (trailing: true, default)', () {
-      test('default behavior is trailing only', () async {
+      testVirtual('default behavior is trailing only', () async {
         debouncer = Debouncer(duration: const Duration(milliseconds: 50));
         int callCount = 0;
 
@@ -278,7 +280,7 @@ void main() {
         expect(callCount, 1);
       });
 
-      test('executes after pause in calls', () async {
+      testVirtual('executes after pause in calls', () async {
         debouncer = Debouncer(
           duration: const Duration(milliseconds: 50),
           leading: false,
@@ -298,7 +300,7 @@ void main() {
     });
 
     group('Both Edges (leading: true, trailing: true)', () {
-      test('executes on first call AND after pause', () async {
+      testVirtual('executes on first call AND after pause', () async {
         debouncer = Debouncer(
           duration: const Duration(milliseconds: 50),
           leading: true,
@@ -316,7 +318,7 @@ void main() {
         expect(callCount, 2); // Trailing executed
       });
 
-      test('skips trailing if no new calls after leading', () async {
+      testVirtual('skips trailing if no new calls after leading', () async {
         debouncer = Debouncer(
           duration: const Duration(milliseconds: 50),
           leading: true,
@@ -330,7 +332,7 @@ void main() {
         expect(callCount, 1); // No trailing (same call)
       });
 
-      test('executes trailing with latest callback', () async {
+      testVirtual('executes trailing with latest callback', () async {
         debouncer = Debouncer(
           duration: const Duration(milliseconds: 50),
           leading: true,
@@ -348,29 +350,26 @@ void main() {
         expect(values, ['first', 'third']); // Leading + latest trailing
       });
 
-      test('lodash-style debounce behavior', () async {
+      testVirtual('lodash-style debounce behavior', () async {
         debouncer = Debouncer(
           duration: const Duration(milliseconds: 50),
           leading: true,
           trailing: true,
         );
-        final timestamps = <int>[];
-        final stopwatch = Stopwatch()..start();
+        final log = <int>[];
+        const ms = Duration(milliseconds: 1);
 
-        debouncer.call(() => timestamps.add(stopwatch.elapsedMilliseconds));
+        debouncer.call(() => log.add(1));
+        expect(log, [1]); // Leading edge is immediate
+        await Future<void>.delayed(ms * 20);
+        debouncer.call(() => log.add(2));
+        await Future<void>.delayed(ms * 20);
+        debouncer.call(() => log.add(3));
 
-        await Future.delayed(const Duration(milliseconds: 20));
-        debouncer.call(() => timestamps.add(stopwatch.elapsedMilliseconds));
-
-        await Future.delayed(const Duration(milliseconds: 20));
-        debouncer.call(() => timestamps.add(stopwatch.elapsedMilliseconds));
-
-        await Future.delayed(const Duration(milliseconds: 70));
-
-        expect(timestamps.length, 2); // Leading + trailing
-        expect(timestamps[0], lessThan(10)); // First was immediate
-        expect(timestamps[1],
-            greaterThan(80)); // Trailing after last call + duration
+        await Future<void>.delayed(ms * 49);
+        expect(log, [1]);
+        await Future<void>.delayed(ms * 2);
+        expect(log, [1, 3]); // Trailing edge: last call + duration
       });
     });
 
@@ -402,7 +401,7 @@ void main() {
         expect(callCount, 2); // Also immediate
       });
 
-      test('leading/trailing works with onMetrics', () async {
+      testVirtual('leading/trailing works with onMetrics', () async {
         final metrics = <bool>[];
 
         debouncer = Debouncer(
@@ -477,7 +476,8 @@ void main() {
         expect(buttonPressed, true);
       });
 
-      test('search with leading (show results) + trailing (final search)',
+      testVirtual(
+          'search with leading (show results) + trailing (final search)',
           () async {
         debouncer = Debouncer(
           duration: const Duration(milliseconds: 50),
@@ -505,7 +505,7 @@ void main() {
         expect(searches, ['a', 'abc']);
       });
 
-      test('resize handler with trailing only', () async {
+      testVirtual('resize handler with trailing only', () async {
         debouncer = Debouncer(
           duration: const Duration(milliseconds: 50),
           leading: false,

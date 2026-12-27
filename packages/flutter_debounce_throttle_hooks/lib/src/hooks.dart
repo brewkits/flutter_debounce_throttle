@@ -224,8 +224,8 @@ VoidCallback useThrottledCallback(
 /// **Example:**
 /// ```dart
 /// Widget build(BuildContext context) {
-///   final [searchText, setSearchText] = useState('');
-///   final debouncedText = useDebouncedValue(searchText);
+///   final searchText = useState('');
+///   final debouncedText = useDebouncedValue(searchText.value);
 ///
 ///   useEffect(() {
 ///     if (debouncedText.isNotEmpty) {
@@ -234,7 +234,7 @@ VoidCallback useThrottledCallback(
 ///     return null;
 ///   }, [debouncedText]);
 ///
-///   return TextField(onChanged: setSearchText);
+///   return TextField(onChanged: (text) => searchText.value = text);
 /// }
 /// ```
 T useDebouncedValue<T>(
@@ -256,20 +256,21 @@ T useDebouncedValue<T>(
 
 /// Hook for throttled value.
 ///
-/// Returns the throttled version of a value.
+/// Returns the throttled version of a value. The last value of a burst is
+/// delivered when the current window ends.
 ///
 /// **Example:**
 /// ```dart
 /// Widget build(BuildContext context) {
-///   final [scrollOffset, setScrollOffset] = useState(0.0);
+///   final scrollOffset = useState(0.0);
 ///   final throttledOffset = useThrottledValue(
-///     scrollOffset,
+///     scrollOffset.value,
 ///     duration: Duration(milliseconds: 16), // ~60fps
 ///   );
 ///
 ///   return NotificationListener<ScrollNotification>(
 ///     onNotification: (n) {
-///       setScrollOffset(n.metrics.pixels);
+///       scrollOffset.value = n.metrics.pixels;
 ///       return false;
 ///     },
 ///     child: ListView(...),
@@ -281,14 +282,20 @@ T useThrottledValue<T>(
   Duration? duration,
 }) {
   final throttledValue = useState(value);
-  final throttler = useThrottler(duration: duration);
+  final effectiveDuration = duration ?? Throttler.defaultDuration;
+  // Leading + trailing, so the last value of a burst is always delivered.
+  final limiter = useMemoized(
+    () => ThrottleDebouncer(duration: effectiveDuration),
+    [effectiveDuration],
+  );
+  useEffect(() => limiter.dispose, [limiter]);
 
   useEffect(() {
-    throttler.call(() {
+    limiter.call(() {
       throttledValue.value = value;
     });
     return null;
-  }, [value]);
+  }, [value, limiter]);
 
   return throttledValue.value;
 }

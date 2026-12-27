@@ -125,10 +125,10 @@ class DistributedRateLimiter with EventLimiterLogging {
   /// Callback for metrics tracking.
   final void Function(int tokensRemaining, bool acquired)? onMetrics;
 
-  /// Use epoch time instead of Stopwatch for timestamps.
+  /// No longer has any effect: epoch time is always used.
   ///
-  /// Default: true (epoch time is required for distributed systems).
-  /// Set to false only for testing with Stopwatch.
+  /// Passing false used to switch rate limiting off without any warning.
+  @Deprecated('Has no effect. Will be removed in 3.0.0.')
   final bool useEpochTime;
 
   /// Internal locks to prevent race conditions on the same key within this process.
@@ -145,7 +145,6 @@ class DistributedRateLimiter with EventLimiterLogging {
   /// - [debugMode]: Enable debug logging.
   /// - [name]: Optional name for logging.
   /// - [onMetrics]: Callback fired on each acquire attempt.
-  /// - [useEpochTime]: Use epoch microseconds (required for distributed systems).
   DistributedRateLimiter({
     required this.key,
     required this.store,
@@ -156,17 +155,14 @@ class DistributedRateLimiter with EventLimiterLogging {
     this.debugMode = false,
     this.name,
     this.onMetrics,
+    @Deprecated('Has no effect. Will be removed in 3.0.0.')
     this.useEpochTime = true,
   })  : assert(key.isNotEmpty, 'key cannot be empty'),
         assert(maxTokens > 0, 'maxTokens must be positive'),
         assert(refillRate > 0, 'refillRate must be positive');
 
   /// Get current time in microseconds.
-  int _nowMicroseconds() {
-    return useEpochTime
-        ? DateTime.now().microsecondsSinceEpoch
-        : 0; // Stopwatch not supported in distributed mode
-  }
+  int _nowMicroseconds() => DateTime.now().microsecondsSinceEpoch;
 
   /// Refill tokens based on elapsed time since last refill.
   ///
@@ -219,7 +215,10 @@ class DistributedRateLimiter with EventLimiterLogging {
   /// **Thread safety:** This implementation uses process-level locking for the same [key]
   /// to prevent race conditions within a single instance. For multi-server atomicity,
   /// ensure your [store] implementation uses atomic operations (e.g., Redis Lua).
+  ///
+  /// Throws a [RangeError] if [tokens] is negative.
   Future<bool> tryAcquire([int tokens = 1]) async {
+    RangeError.checkNotNegative(tokens, 'tokens');
     if (!enabled) {
       debugLog('Rate limiting disabled for key "$key", allowing acquire');
       onMetrics?.call(maxTokens, true);

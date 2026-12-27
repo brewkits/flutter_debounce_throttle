@@ -1,5 +1,7 @@
-import 'package:flutter_test/flutter_test.dart';
-import 'package:flutter_debounce_throttle/flutter_debounce_throttle.dart';
+import 'package:test/test.dart';
+import 'package:dart_debounce_throttle/dart_debounce_throttle.dart';
+
+import 'support/virtual_time.dart';
 
 void main() {
   group('DurationIntExtension', () {
@@ -55,7 +57,7 @@ void main() {
     });
 
     group('Combination with controllers', () {
-      test('works with Debouncer', () async {
+      testVirtual('works with Debouncer', () async {
         var callCount = 0;
         final debouncer = Debouncer(duration: 50.ms);
 
@@ -69,7 +71,7 @@ void main() {
         debouncer.dispose();
       });
 
-      test('works with Throttler', () async {
+      testVirtual('works with Throttler', () async {
         var callCount = 0;
         final throttler = Throttler(duration: 50.ms);
 
@@ -101,7 +103,7 @@ void main() {
 
   group('VoidCallbackDebounceExtension', () {
     group('debounced()', () {
-      test('returns debounced function', () async {
+      testVirtual('returns debounced function', () async {
         var callCount = 0;
         int original() => callCount++;
         final debounced = original.debounced(50.ms);
@@ -121,7 +123,7 @@ void main() {
         expect(callCount, 1);
       });
 
-      test('resets timer on each call', () async {
+      testVirtual('resets timer on each call', () async {
         var callCount = 0;
         final debounced = (() => callCount++).debounced(50.ms);
 
@@ -137,7 +139,7 @@ void main() {
         expect(callCount, 1);
       });
 
-      test('each debounced() call creates new debouncer', () async {
+      testVirtual('each debounced() call creates new debouncer', () async {
         var count1 = 0;
         var count2 = 0;
 
@@ -161,7 +163,7 @@ void main() {
     });
 
     group('throttled()', () {
-      test('returns throttled function', () async {
+      testVirtual('returns throttled function', () async {
         var callCount = 0;
         int original() => callCount++;
         final throttled = original.throttled(50.ms);
@@ -181,7 +183,7 @@ void main() {
         expect(callCount, 2);
       });
 
-      test('blocks subsequent calls during throttle period', () async {
+      testVirtual('blocks subsequent calls during throttle period', () async {
         var callCount = 0;
         final throttled = (() => callCount++).throttled(100.ms);
 
@@ -222,7 +224,7 @@ void main() {
   });
 
   group('Real-world usage patterns', () {
-    test('search input debouncing', () async {
+    testVirtual('search input debouncing', () async {
       final searchQueries = <String>[];
       void search(String query) => searchQueries.add(query);
 
@@ -245,7 +247,7 @@ void main() {
       expect(searchQueries, ['abc']);
     });
 
-    test('button click throttling', () async {
+    testVirtual('button click throttling', () async {
       var submitCount = 0;
       final throttledSubmit = (() => submitCount++).throttled(100.ms);
 
@@ -263,7 +265,7 @@ void main() {
       expect(submitCount, 2);
     });
 
-    test('scroll event throttling', () async {
+    testVirtual('scroll event throttling', () async {
       final scrollPositions = <int>[];
       var currentPosition = 0;
 

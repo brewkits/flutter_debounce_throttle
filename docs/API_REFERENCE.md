@@ -1,6 +1,6 @@
 # API Reference
 
-Complete API documentation for flutter_debounce_throttle v2.4.4.
+The main classes with examples. Full signatures are in the [API docs on pub.dev](https://pub.dev/documentation/flutter_debounce_throttle/latest/).
 
 ---
 
@@ -38,7 +38,7 @@ throttler.call(() => print('Executed!'));
 throttler.call(() => print('Blocked!'));
 
 // Wrap as VoidCallback
-button.onPressed = throttler.wrap(() => submit());
+final onPressed = throttler.wrap(() => submit());
 
 // Cleanup
 throttler.dispose();
@@ -56,8 +56,8 @@ debouncer.call(() => search(query));
 debouncer.call(() => search(query)); // Resets timer
 // Only last call executes after 300ms
 
-// Force immediate execution
-debouncer.flush();
+// Run something now and drop the pending call
+debouncer.flush(() => search(query));
 
 // Cancel pending
 debouncer.cancel();
@@ -70,7 +70,7 @@ debouncer.dispose();
 
 ```dart
 // Default: trailing edge only (standard debounce)
-final debouncer = Debouncer(
+final searchDebouncer = Debouncer(
   duration: Duration(milliseconds: 300),
   trailing: true,  // Execute after pause (default)
 );
@@ -93,7 +93,7 @@ final hybridDebouncer = Debouncer(
 | Mode | First Call | During Debounce | After Pause |
 |------|-----------|-----------------|-------------|
 | `trailing: true` (default) | Waits | Resets timer | Executes |
-| `leading: true` | Executes | Blocked | - |
+| `leading: true, trailing: false` | Executes | Skipped, resets timer | - |
 | `leading + trailing` | Executes | Resets timer | Executes (if new calls) |
 
 ---
@@ -122,13 +122,14 @@ Use `callWithResult()` when your async operation can return null:
 
 ```dart
 // Problem: call() returns T? - can't distinguish "cancelled" from "result is null"
-final user = await debouncer(() async => await api.findUser(id));
+final user = await asyncDebouncer(() async => await api.findUser(id));
 if (user == null) {
   // Cancelled? Or user not found?
 }
 
 // Solution: callWithResult() returns DebounceResult<T>
-final result = await debouncer.callWithResult(() async => await api.findUser(id));
+final result =
+    await asyncDebouncer.callWithResult(() async => await api.findUser(id));
 
 if (result.isCancelled) {
   return; // Cancelled by newer call
@@ -148,10 +149,9 @@ showUser(result.value);
 ```dart
 final throttler = AsyncThrottler(maxDuration: Duration(seconds: 5));
 
-// Lock until async operation completes (or timeout)
-final result = await throttler.call(() async {
-  return await api.submit(data);
-});
+// Lock until the async operation completes (or the timeout is reached).
+// A dropped call returns at once, without a result.
+await throttler.call(() => api.submit(data));
 
 // Check if currently locked
 if (throttler.isLocked) {
@@ -159,7 +159,9 @@ if (throttler.isLocked) {
 }
 ```
 
-> **Warning:** Always set `maxDuration` to prevent UI lockup if async operation hangs.
+> `maxDuration` (15 seconds by default) unlocks the throttler, but does not stop the action. A second call can then overlap with the first. Put a timeout on the request itself if that must not happen.
+>
+> `AsyncThrottler` does not tell you whether a call ran. If you need to know, use `ConcurrentAsyncThrottler`, which returns a `ThrottlerResult`.
 
 ---
 
@@ -181,9 +183,21 @@ throttler.call(() async => await fetchData());
 | Mode | Behavior |
 |------|----------|
 | `drop` | Ignore new calls while busy |
-| `enqueue` | Queue and execute in order |
-| `replace` | Cancel current, start new |
-| `keepLatest` | Keep only latest pending |
+| `enqueue` | Queue and execute in order, one at a time |
+| `replace` | Start the new call; the current one gets a cancelled token but runs on |
+| `keepLatest` | Finish the current call, then run only the latest waiting one |
+
+With an explicit `maxDuration`, `enqueue` and `keepLatest` start the waiting call when the running one exceeds it, so the two can overlap. Without one, `enqueue` always waits; the other modes unlock after 15 seconds.
+
+`call()` returns a `ThrottlerResult`:
+
+```dart
+final result = await concurrentThrottler.call(() => api.submit(data));
+result.when(
+  onExecuted: () => showSuccess(),
+  onDropped: () => showBusy(),
+);
+```
 
 #### maxQueueSize
 
@@ -235,6 +249,20 @@ batcher(() => save('item3'));
 // After 100ms: executes all 3 actions in batch
 ```
 
+The actions are plain callbacks without a return value. To send data in one request, let them fill a list, as in [Analytics batching](BEST_PRACTICES.md#analytics-batching).
+
+#### maxWait
+
+`duration` restarts on every call. Set `maxWait` so that a batch is also flushed while calls keep coming:
+
+```dart
+final batcher = BatchThrottler(
+  duration: 1.seconds,
+  maxWait: 5.seconds,
+  onBatchExecute: (actions) { /* ... */ },
+);
+```
+
 #### maxBatchSize
 
 ```dart
@@ -270,7 +298,7 @@ if (limiter.tryAcquire()) {
 }
 
 // Or use with callback
-final executed = limiter.call(() => api.submit());
+final executed = limiter.call(() => api.submit(data));
 
 // Async version
 final result = await limiter.callAsync(() async => await api.getData());
@@ -324,7 +352,7 @@ DebouncedQueryBuilder<List<User>>(
   duration: Duration(milliseconds: 300),
   onQuery: (query) async => await searchUsers(query),
   onResult: (users) => setState(() => _users = users),
-  onError: (e) => showError(e),
+  onError: (error, stackTrace) => showError(error),
   builder: (context, search, isLoading) => Column(
     children: [
       TextField(onChanged: search),
@@ -338,12 +366,13 @@ DebouncedQueryBuilder<List<User>>(
 
 ```dart
 ConcurrentAsyncThrottledBuilder(
-  mode: ConcurrencyMode.replace,
-  builder: (context, throttle, isLoading) => ElevatedButton(
-    onPressed: isLoading ? null : () => throttle(() async {
-      await uploadFile();
-    }),
-    child: isLoading ? CircularProgressIndicator() : Text('Upload'),
+  mode: ConcurrencyMode.enqueue,
+  onPressed: () => uploadFile(),
+  onSuccess: () => showSuccess(), // not called for dropped calls
+  onError: (error, stackTrace) => showError(error),
+  builder: (context, upload, isLoading, pendingCount) => ElevatedButton(
+    onPressed: upload,
+    child: Text(isLoading ? 'Uploading ($pendingCount)' : 'Upload'),
   ),
 )
 ```
@@ -356,7 +385,7 @@ StreamSafeListener<int>(
   stream: counterStream,
   onData: (value) => updateCounter(value),
   child: CounterDisplay(),
-)
+);
 
 // Debounce stream events
 StreamDebounceListener<String>(
@@ -364,15 +393,15 @@ StreamDebounceListener<String>(
   duration: Duration(milliseconds: 300),
   onData: (query) => performSearch(query),
   child: SearchResults(),
-)
+);
 
 // Throttle stream events
 StreamThrottleListener<Offset>(
   stream: mouseMoveStream,
   duration: Duration(milliseconds: 16),
   onData: (position) => updateCursor(position),
-  child: Canvas(),
-)
+  child: CanvasView(),
+);
 ```
 
 ### Text Controllers
@@ -385,12 +414,16 @@ final controller = DebouncedTextController(
 );
 
 // Async search controller
-final controller = AsyncDebouncedTextController<List<User>>(
+final searchController = AsyncDebouncedTextController<List<User>>(
   duration: Duration(milliseconds: 300),
-  onSearch: (query) async => await api.search(query),
-  onResults: (users) => setState(() => _users = users),
-  onLoading: (loading) => setState(() => _isLoading = loading),
+  onChanged: (query) => api.search(query),
+  onSuccess: (users) => setState(() => _users = users),
+  onError: (error, stackTrace) => showError(error),
+  onLoadingChanged: (loading) => setState(() => _isLoading = loading),
 );
+
+// Pass textController to a TextField, and dispose both controllers.
+TextField(controller: searchController.textController);
 ```
 
 ---
@@ -401,11 +434,11 @@ final controller = AsyncDebouncedTextController<List<User>>(
 import 'package:flutter_debounce_throttle_hooks/flutter_debounce_throttle_hooks.dart';
 
 class MyWidget extends HookWidget {
+  const MyWidget({super.key});
+
   @override
   Widget build(BuildContext context) {
-    final debouncer = useDebouncer(duration: Duration(milliseconds: 300));
-    final throttler = useThrottler(duration: Duration(milliseconds: 500));
-
+    final searchText = useState('');
     final debouncedSearch = useDebouncedCallback<String>(
       (text) => search(text),
       duration: Duration(milliseconds: 300),
@@ -449,16 +482,16 @@ class MyWidget extends HookWidget {
 ### Duration Extensions
 
 ```dart
-300.ms       // Duration(milliseconds: 300)
-2.seconds    // Duration(seconds: 2)
-5.minutes    // Duration(minutes: 5)
-1.hours      // Duration(hours: 1)
+300.ms;       // Duration(milliseconds: 300)
+2.seconds;    // Duration(seconds: 2)
+5.minutes;    // Duration(minutes: 5)
+1.hours;      // Duration(hours: 1)
 ```
 
 ### Callback Extensions
 
 ```dart
-final search = () => api.search();
+final search = () => api.search(query);
 final debouncedSearch = search.debounced(300.ms);
 final throttledSearch = search.throttled(500.ms);
 ```
@@ -471,17 +504,18 @@ Works with Provider, GetX, Bloc, Riverpod, MobX, etc.
 
 ```dart
 class MyController with ChangeNotifier, EventLimiterMixin {
-  void onSearchChanged(String text) {
-    debounce('search', () async {
-      users = await api.search(text);
-      notifyListeners();
-    });
+  List<User> users = [];
+
+  Future<void> onSearchChanged(String text) async {
+    final found = await debounceAsync('search', () => api.search(text));
+    if (found == null) return; // a newer search took over, or disposed
+    users = found;
+    notifyListeners();
   }
 
-  void onButtonPressed() {
-    throttle('submit', () async {
-      await api.submit();
-    });
+  Future<void> onSubmitPressed() async {
+    // Dropped while a submit is still running
+    await throttleAsync('submit', () => api.submit(users));
   }
 
   @override
@@ -494,12 +528,14 @@ class MyController with ChangeNotifier, EventLimiterMixin {
 
 ### Available Methods
 
-```dart
+```dart no-check
 mixin EventLimiterMixin {
-  void debounce(String id, VoidCallback action, {Duration? duration});
-  void throttle(String id, VoidCallback action, {Duration? duration});
-  Future<T?> debounceAsync<T>(String id, Future<T> Function() action);
-  Future<T?> throttleAsync<T>(String id, Future<T> Function() action);
+  void debounce(String id, void Function() action, {Duration? duration});
+  void throttle(String id, void Function() action, {Duration? duration});
+  Future<T?> debounceAsync<T>(String id, Future<T> Function() action,
+      {Duration? duration});
+  Future<void> throttleAsync(String id, Future<void> Function() action,
+      {Duration? maxDuration});
   void cancel(String id);
   void cancelAll();
   bool isLimiterActive(String id);
@@ -513,17 +549,12 @@ mixin EventLimiterMixin {
 
 ## Global Configuration
 
-### Memory Management (NEW in v2.3.0)
+### Memory management
 
-Auto-cleanup is **enabled by default** to prevent memory leaks:
+For `EventLimiterMixin` with changing IDs, limiters that were not used for 10 minutes are removed once there are more than 100. A timer checks this every minute while the count is above the threshold.
 
 ```dart
 void main() {
-  // Default configuration (v2.3.0+):
-  // - limiterAutoCleanupTTL: Duration(minutes: 10)
-  // - limiterAutoCleanupThreshold: 100
-
-  // Optional: Customize settings
   DebounceThrottleConfig.init(
     limiterAutoCleanupTTL: Duration(minutes: 5),    // Faster cleanup
     limiterAutoCleanupThreshold: 50,                // Lower threshold
@@ -562,8 +593,4 @@ final debouncer = Debouncer(
   debugMode: true,
   name: 'SearchDebouncer',
 );
-
-// Output:
-// [SearchDebouncer] call() - scheduling
-// [SearchDebouncer] _execute() - executing callback
 ```

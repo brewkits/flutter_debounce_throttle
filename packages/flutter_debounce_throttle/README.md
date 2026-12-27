@@ -2,89 +2,99 @@
 
 # flutter_debounce_throttle
 
-**Lifecycle-safe debounce, throttle, Token Bucket rate limiting & async concurrency control for Flutter**
+**Stop double submits and outdated search results in Flutter.**
 
-*Explicit `Executed` / `Dropped` results · Ready-to-use anti-spam widgets · 4 concurrency modes · Zero external dependencies*
+Debounce, throttle, async locks and rate limiting, as widgets, hooks, Riverpod controllers and pure Dart.
 
-[![pub.dev](https://img.shields.io/pub/v/flutter_debounce_throttle?style=flat-square&color=02569B&label=pub.dev)](https://pub.dev/packages/flutter_debounce_throttle)
-[![pub points](https://img.shields.io/pub/points/flutter_debounce_throttle?style=flat-square&color=0D9488&label=pub%20points)](https://pub.dev/packages/flutter_debounce_throttle/score)
-[![CI](https://img.shields.io/github/actions/workflow/status/brewkits/flutter_debounce_throttle/ci.yml?branch=main&style=flat-square&label=CI)](https://github.com/brewkits/flutter_debounce_throttle/actions/workflows/ci.yml)
-[![Tests](https://img.shields.io/badge/Tests-570%2B_Passed-059669?style=flat-square)](https://github.com/brewkits/flutter_debounce_throttle)
-[![Coverage](https://img.shields.io/badge/Coverage-98%25-059669?style=flat-square)](https://github.com/brewkits/flutter_debounce_throttle)
-[![License](https://img.shields.io/badge/License-MIT-2563EB?style=flat-square)](https://opensource.org/licenses/MIT)
+[![pub version](https://img.shields.io/pub/v/flutter_debounce_throttle?style=for-the-badge&color=02569B&label=pub)](https://pub.dev/packages/flutter_debounce_throttle) [![pub points](https://img.shields.io/pub/points/flutter_debounce_throttle?style=for-the-badge&color=0D9488&label=points)](https://pub.dev/packages/flutter_debounce_throttle/score) [![CI](https://img.shields.io/github/actions/workflow/status/brewkits/flutter_debounce_throttle/ci.yml?branch=main&style=for-the-badge&label=CI)](https://github.com/brewkits/flutter_debounce_throttle/actions/workflows/ci.yml) [![License: MIT](https://img.shields.io/badge/license-MIT-2563EB?style=for-the-badge)](https://github.com/brewkits/flutter_debounce_throttle/blob/main/LICENSE)
 
 </div>
 
----
+![Left, a timer: three payments sent and the results for "da" under the query "dart". Right, this package: one payment and the right results.](https://raw.githubusercontent.com/brewkits/flutter_debounce_throttle/main/docs/images/demo_before_after.gif)
 
-| Debounced Search | Anti-Spam Button | Async Submit |
-|:---:|:---:|:---:|
-| ![Search](https://raw.githubusercontent.com/brewkits/flutter_debounce_throttle/main/docs/images/demo_search_debounce.gif) | ![Throttle](https://raw.githubusercontent.com/brewkits/flutter_debounce_throttle/main/docs/images/demo_throttle_antispam.gif) | ![Submit](https://raw.githubusercontent.com/brewkits/flutter_debounce_throttle/main/docs/images/demo_async_submit.gif) |
-| **Concurrency Replace** | **Hooks Edition** | **Riverpod Integration** |
-| ![Replace](https://raw.githubusercontent.com/brewkits/flutter_debounce_throttle/main/docs/images/demo_concurrency_replace.gif) | ![Hooks](https://raw.githubusercontent.com/brewkits/flutter_debounce_throttle/main/docs/images/demo_hooks_debounce.gif) | ![Riverpod](https://raw.githubusercontent.com/brewkits/flutter_debounce_throttle/main/docs/images/demo_riverpod_debounce.gif) |
+## Install
 
----
-
-## Installation
-
-```yaml
-dependencies:
-  flutter_debounce_throttle: ^2.4.6
+```sh
+flutter pub add flutter_debounce_throttle
 ```
 
-Companion packages in the same monorepo:
-- [`flutter_debounce_throttle_hooks`](https://pub.dev/packages/flutter_debounce_throttle_hooks) — `flutter_hooks` bindings
-- [`flutter_debounce_throttle_riverpod`](https://pub.dev/packages/flutter_debounce_throttle_riverpod) — Riverpod `Ref`-bound controllers
-- [`dart_debounce_throttle`](https://pub.dev/packages/dart_debounce_throttle) — pure-Dart engine for servers, CLI & shared packages
+## Two bugs, two widgets
 
----
+### 💳 The user taps "Pay" twice, and pays twice
 
-## The Honest API — No Silent Failures
-
-Most utilities return `void`, hiding whether an operation actually ran or was throttled away. `ThrottlerResult` and `DebounceResult` enforce explicit outcome handling at compile time:
+A fixed throttle does not help when the request takes longer than the throttle. This button stays locked until the request ends:
 
 ```dart
-final result = await throttler.call(() async => await submitOrder(orderId));
-
-result.when(
-  onExecuted: () => showSuccessDialog(),
-  onDropped:  () => showError('Server busy — please try again.'),
-);
-```
-
----
-
-## Quick Start
-
-**Anti-spam button (1 line):**
-```dart
-ThrottledInkWell(onTap: () => processPayment(), child: const Text('Pay $99'))
-```
-
-**Debounced search:**
-```dart
-final debouncer = Debouncer(duration: 300.ms);
-TextField(onChanged: (s) => debouncer(() => search(s)))
-```
-
-**Async button with automatic loading lock:**
-```dart
-AsyncThrottledBuilder(
-  builder: (context, throttle, isLoading) => ElevatedButton(
-    onPressed: throttle(() async => await submitForm()),
-    child: Text(isLoading ? 'Submitting...' : 'Submit'),
+AsyncThrottledCallbackBuilder(
+  onPressed: () => processPayment(),
+  onError: (error, stackTrace) => showError(error),
+  builder: (context, pay, isLoading) => FilledButton(
+    onPressed: isLoading ? null : pay,
+    child: Text(isLoading ? 'Paying...' : 'Pay'),
   ),
 )
 ```
 
-**Controller / ViewModel mixin (Provider, Riverpod, GetX, Bloc):**
+> [!IMPORTANT]
+> A lock in the app is not enough for payments. Also send an idempotency key, so that the server can reject duplicates.
+
+### 🔎 The answer for "da" arrives after the answer for "dart"
+
+A debounce alone does not help, because both requests were sent. This search ignores the outdated answer:
+
+```dart
+DebouncedQueryBuilder<List<User>>(
+  duration: 300.ms,
+  onQuery: (text) => api.search(text),
+  onResult: (users) => setState(() => _users = users),
+  onError: (error, stackTrace) => showError(error),
+  builder: (context, search, isLoading) => TextField(
+    onChanged: search,
+    decoration: InputDecoration(
+      suffixIcon: isLoading ? const CircularProgressIndicator() : null,
+    ),
+  ),
+)
+```
+
+Both show the loading state and clean up with the widget. No `Timer`, no `dispose()`.
+
+## Which one do I need?
+
+| You have | Use |
+| :--- | :--- |
+| 💳 A button that starts a request (submit, pay) | `AsyncThrottledCallbackBuilder` |
+| 🔎 A search box that calls an API | `DebouncedQueryBuilder` |
+| 👆 A button that only opens a page | `ThrottledInkWell` |
+| ✋ Drag, pan or pinch gestures | `ThrottledGestureDetector` |
+| 💾 Auto-save, where the last state wins | `ConcurrentAsyncThrottler`, mode `keepLatest` |
+| 💬 Messages to send one by one, in order | `ConcurrentAsyncThrottler`, mode `enqueue` |
+| 🗂️ Tabs or filters, where only the newest request counts | `ConcurrentAsyncThrottler`, mode `replace`, with `callWithToken` |
+| 📜 Scroll or pointer events | `HighFrequencyThrottler` |
+| 📦 Many small writes to send as one batch | `BatchThrottler` |
+| 🚦 At most N calls per second, bursts allowed | `RateLimiter` |
+
+Widgets, hooks and the Riverpod controller clean up on their own. Limiters that you create yourself need `dispose()`, and the mixin needs `cancelAll()`.
+
+## See it work
+
+| Lock until the request ends | One API call for seven keystrokes | Outdated requests ignored |
+|:---:|:---:|:---:|
+| ![Five taps on a submit button send the form once](https://raw.githubusercontent.com/brewkits/flutter_debounce_throttle/main/docs/images/demo_async_submit.gif) | ![Typing "flutter" calls the API once](https://raw.githubusercontent.com/brewkits/flutter_debounce_throttle/main/docs/images/demo_search_debounce.gif) | ![Only the last of four requests shows its result](https://raw.githubusercontent.com/brewkits/flutter_debounce_throttle/main/docs/images/demo_concurrency_replace.gif) |
+
+## More than widgets
+
+**In a controller or view model** (Provider, Bloc, GetX, `ChangeNotifier`):
+
 ```dart
 class SearchController with ChangeNotifier, EventLimiterMixin {
-  void onSearch(String text) {
-    debounce('search', () async {
-      _results = await api.search(text);
-      notifyListeners();
-    });
+  List<User> results = [];
+
+  Future<void> onSearch(String text) async {
+    final users = await debounceAsync('search', () => api.search(text));
+    if (users == null) return; // a newer search took over, or disposed
+    results = users;
+    notifyListeners();
   }
 
   @override
@@ -95,34 +105,67 @@ class SearchController with ChangeNotifier, EventLimiterMixin {
 }
 ```
 
----
+**When you must know whether it ran:**
 
-## Built-in Widgets
+```dart
+final throttler = ConcurrentAsyncThrottler();
+final result = await throttler(() => submitOrder(orderId));
 
-| Widget | Purpose |
+result.when(
+  onExecuted: () => showSuccessDialog(),
+  onDropped: () => showError('Already in progress'),
+);
+```
+
+**One line for a button that only opens a page:**
+
+```dart
+ThrottledInkWell(onTap: () => openDetails(), child: const Text('Details'))
+```
+
+## Packages
+
+| For | Package | What you get |
+| :--- | :--- | :--- |
+| Flutter apps | **`flutter_debounce_throttle`** (this one) | Widgets, the mixin and the whole core |
+| `flutter_hooks` | [`flutter_debounce_throttle_hooks`](https://pub.dev/packages/flutter_debounce_throttle_hooks) | `useDebouncer`, `useAsyncThrottler`, `useDebouncedValue` and more |
+| Riverpod 2.6 and 3 | [`flutter_debounce_throttle_riverpod`](https://pub.dev/packages/flutter_debounce_throttle_riverpod) | `ref.eventLimiter()`, disposed with the provider |
+| Servers, CLI, shared code | [`dart_debounce_throttle`](https://pub.dev/packages/dart_debounce_throttle) | Pure Dart: rate limiting, batching, async concurrency |
+
+## How it compares
+
+| | This package | `easy_debounce` | A `Timer` |
+| :--- | :---: | :---: | :---: |
+| Locks until an async call ends | ✅ | ❌ | By hand |
+| Ignores outdated results | ✅ | ❌ | By hand |
+| Loading state included | ✅ | ❌ | By hand |
+| Cleans up with the widget | ✅ widgets, hooks, Riverpod | ❌ by ID | By hand |
+| Tells whether an async call ran | ✅ | ❌ | By hand |
+| Rate limiting and batching | ✅ | ❌ | ❌ |
+
+One debounced callback on one screen? A `Timer` is enough. See the [full comparison](https://github.com/brewkits/flutter_debounce_throttle/blob/main/docs/COMPARISON.md), with code side by side.
+
+## Tested
+
+- Every change runs the analyzer, all tests and a coverage check of at least 95% per package in [CI](https://github.com/brewkits/flutter_debounce_throttle/actions/workflows/ci.yml).
+- CI also covers the oldest supported Flutter, and Riverpod 2.6 and 3.
+- Widget tests fail on leftover timers and leaked objects.
+- The Dart samples on this page are compiled in CI.
+
+## Documentation
+
+| Guide | What is in it |
 | :--- | :--- |
-| `ThrottledInkWell` | Material ripple button with built-in tap throttling |
-| `ThrottledGestureDetector` | Drop-in `GestureDetector` replacement preventing double-taps |
-| `AsyncThrottledBuilder` | Locks interactions and exposes `isLoading` while a `Future` is in flight |
-| `ConcurrentAsyncThrottledBuilder` | Full 4-mode async concurrency control (`drop`, `replace`, `enqueue`, `keepLatest`) |
-| `DebouncedQueryBuilder` | Search input builder with debouncing, cancellation, and loading state |
-| `StreamDebounceListener` | Lifecycle-aware stream listener with built-in debounce/throttle |
-
----
-
-## Quality Assurance
-
-| Guarantee | Verification |
-| :--- | :--- |
-| **570+ tests** | Unit, widget, integration, security, performance & concurrency stress suites |
-| **98% coverage** | All edge cases and disposal paths verified in CI |
-| **Memory-safe** | Zero leaks verified via `leak_tracker_flutter_testing` |
-| **Architecture-neutral** | `EventLimiterMixin` composes cleanly with any state management solution |
+| 📖 [API reference](https://github.com/brewkits/flutter_debounce_throttle/blob/main/docs/API_REFERENCE.md) | Every class, widget and option |
+| 🧭 [Best practices](https://github.com/brewkits/flutter_debounce_throttle/blob/main/docs/BEST_PRACTICES.md) | Choosing a mode, cleaning up, limits across servers |
+| 🔁 [Migration guide](https://github.com/brewkits/flutter_debounce_throttle/blob/main/MIGRATION_GUIDE.md) | From `easy_debounce`, `rxdart` or a `Timer` |
+| ❓ [FAQ](https://github.com/brewkits/flutter_debounce_throttle/blob/main/FAQ.md) | Short answers to common questions |
+| 🎮 [Example app](https://github.com/brewkits/flutter_debounce_throttle/tree/main/example) | All features, on mobile and web |
 
 ---
 
 <div align="center">
 
-**[BrewKits](https://brewkits.dev)** &nbsp;·&nbsp; [GitHub](https://github.com/brewkits/flutter_debounce_throttle) &nbsp;·&nbsp; [API Reference](https://github.com/brewkits/flutter_debounce_throttle/blob/main/docs/API_REFERENCE.md) &nbsp;·&nbsp; [Best Practices](https://github.com/brewkits/flutter_debounce_throttle/blob/main/docs/BEST_PRACTICES.md) &nbsp;·&nbsp; [FAQ](https://github.com/brewkits/flutter_debounce_throttle/blob/main/FAQ.md)
+Made by **[BrewKits](https://brewkits.dev)** &nbsp;·&nbsp; [Library page](https://brewkits.dev/libraries/flutter-debounce-throttle) &nbsp;·&nbsp; [GitHub](https://github.com/brewkits/flutter_debounce_throttle) &nbsp;·&nbsp; [Report an issue](https://github.com/brewkits/flutter_debounce_throttle/issues)
 
 </div>

@@ -1,3 +1,30 @@
+## 2.4.7
+
+### Fixed
+- `Debouncer`: a call made from inside its own trailing callback is no longer lost.
+- `Debouncer`: an error without `onError` is reported to the global logger at error level.
+- `Throttler`: with `resetOnError` and `onError` set, a failed callback no longer locks the throttler again.
+- `ThrottleDebouncer`: no longer locked forever after the trailing callback throws.
+- `AsyncDebouncer`: with `resetOnError`, the failure of a superseded call no longer cancels the newer one, whose future then never completed.
+- `AsyncThrottler`: works with `maxDuration = null`, and a call that outlived its timeout no longer releases the lock of a later call, also not when it fails with `resetOnError`.
+- `Stream.throttle`: works again when a broadcast stream is re-listened to within the throttle window.
+- `DebounceThrottleConfig.init(limiterAutoCleanupTTL: null)` turns auto-cleanup off, as documented.
+- `RateLimiter` and `DistributedRateLimiter`: negative token counts throw a `RangeError`; they used to add tokens.
+- `DistributedRateLimiter`: `useEpochTime: false` no longer disables rate limiting. The parameter is deprecated.
+- `Throttler.cancel()` and `ThrottleDebouncer.cancel()` no longer leave the limiter locked forever. `ThrottleDebouncer.cancel()` also drops the pending trailing call.
+- `Debouncer.cancel()` closes the debounce window, so `leading: true` fires again on the next call.
+- `ConcurrentAsyncThrottler` (`enqueue`): calls made after `reset()` are no longer skipped while being reported as `executed`.
+- `ConcurrentAsyncThrottler` (`keepLatest`): an error in the pending call now rejects that call's own future. Previously it never completed and the error went to the earlier caller. The earlier call's future also no longer waits for the pending call.
+
+### Changed
+- `ConcurrentAsyncThrottler` (`enqueue`, `keepLatest`): with an **explicit** `maxDuration`, waiting calls start once the running call exceeds it, so a hung call no longer blocks the queue. **The two calls can then overlap.** If they must not, put a timeout on the request itself and leave `maxDuration` out of `enqueue`.
+- `Stream.debounce` emits a value that is still waiting when the source closes. It used to be lost.
+
+### Added
+- `BatchThrottler.maxWait`: the longest an action may wait, so steady traffic no longer postpones the batch forever.
+- `RedisRateLimiterStore.onError` and `MemcachedRateLimiterStore.onError`. The stores still allow requests while the storage is down, but no longer silently. Throw from `onError` to reject requests instead.
+- `AsyncDebouncer.isExecuting`.
+
 ## 2.4.6
 
 ### 🚀 New: Honest API — No Silent Failures

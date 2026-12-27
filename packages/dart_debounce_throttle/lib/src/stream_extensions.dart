@@ -19,6 +19,7 @@ extension StreamDebounceThrottleExtension<T> on Stream<T> {
   /// Debounces the stream events.
   ///
   /// Only emits an event when [duration] has passed without another event.
+  /// When the source closes, a value that is still waiting is emitted at once.
   /// Useful for search inputs, form validation, etc.
   ///
   /// **Example:**
@@ -34,18 +35,23 @@ extension StreamDebounceThrottleExtension<T> on Stream<T> {
     StreamController<T>? controller;
     StreamSubscription<T>? subscription;
     Timer? debounceTimer;
+    void Function()? emitPending;
 
     void onListen() {
       subscription = listen(
         (data) {
           debounceTimer?.cancel();
-          debounceTimer = Timer(duration, () {
+          emitPending = () {
+            emitPending = null;
             controller?.add(data);
-          });
+          };
+          debounceTimer = Timer(duration, () => emitPending?.call());
         },
         onError: controller?.addError,
         onDone: () {
           debounceTimer?.cancel();
+          // The source is finished, so the last value is final.
+          emitPending?.call();
           controller?.close();
         },
         cancelOnError: false,
@@ -56,6 +62,7 @@ extension StreamDebounceThrottleExtension<T> on Stream<T> {
       debounceTimer?.cancel();
       subscription?.cancel();
       debounceTimer = null;
+      emitPending = null;
       subscription = null;
     }
 
@@ -123,6 +130,7 @@ extension StreamDebounceThrottleExtension<T> on Stream<T> {
       throttleTimer?.cancel();
       subscription?.cancel();
       throttleTimer = null;
+      isThrottled = false;
       subscription = null;
     }
 

@@ -159,22 +159,11 @@ abstract class AsyncRateLimiterStore {
   Future<void> clearAll();
 }
 
-/// Default in-memory store for [RateLimiter].
+/// Synchronous in-memory implementation of [RateLimiterStore].
 ///
-/// This is the default store used by [RateLimiter] when no store is provided.
-/// Stores state in RAM - fast but not shared across instances/servers.
-///
-/// **Usage:**
-/// ```dart
-/// final store = InMemoryRateLimiterStore();
-/// final limiter = RateLimiter(
-///   maxTokens: 10,
-///   refillRate: 1,
-///   refillInterval: Duration(seconds: 1),
-///   store: store,
-///   key: 'user-123',
-/// );
-/// ```
+/// [RateLimiter] keeps its own state and does not take a store. Use
+/// [DistributedRateLimiter] with an [AsyncRateLimiterStore] to keep the state
+/// somewhere else.
 class InMemoryRateLimiterStore implements RateLimiterStore {
   final Map<String, RateLimiterState> _cache = {};
 

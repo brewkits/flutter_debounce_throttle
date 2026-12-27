@@ -3,6 +3,8 @@
 import 'package:dart_debounce_throttle/dart_debounce_throttle.dart';
 import 'package:test/test.dart';
 
+import 'support/virtual_time.dart';
+
 void main() {
   group('RateLimiterState', () {
     test('creates state with correct values', () {
@@ -544,7 +546,7 @@ void main() {
       expect(limiter1.availableTokens, completion(1));
     });
 
-    test('prevents race conditions with parallel tryAcquire', () async {
+    testVirtual('prevents race conditions with parallel tryAcquire', () async {
       final slowStore = _SlowStore(const Duration(milliseconds: 10));
       const maxTokens = 10;
       final limiter = DistributedRateLimiter(

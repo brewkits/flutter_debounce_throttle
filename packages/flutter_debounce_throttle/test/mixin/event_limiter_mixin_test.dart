@@ -1,5 +1,9 @@
+import 'dart:async';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:flutter_debounce_throttle/flutter_debounce_throttle.dart';
+
+import '../support/virtual_time.dart';
 
 class TestController with EventLimiterMixin {
   int value = 0;
@@ -19,7 +23,7 @@ void main() {
     });
 
     group('debounce', () {
-      test('delays execution', () async {
+      testVirtual('delays execution', () async {
         controller.debounce('test', () => controller.value++);
 
         expect(controller.value, 0);
@@ -29,7 +33,7 @@ void main() {
         expect(controller.value, 1);
       });
 
-      test('resets timer on subsequent calls', () async {
+      testVirtual('resets timer on subsequent calls', () async {
         controller.debounce('test', () => controller.value++);
         await Future.delayed(const Duration(milliseconds: 150));
         controller.debounce('test', () => controller.value++);
@@ -43,7 +47,7 @@ void main() {
         expect(controller.value, 1);
       });
 
-      test('different IDs work independently', () async {
+      testVirtual('different IDs work independently', () async {
         controller.debounce('search', () => controller.log.add('search'));
         controller.debounce('validate', () => controller.log.add('validate'));
 
@@ -54,7 +58,7 @@ void main() {
         expect(controller.log.length, 2);
       });
 
-      test('custom duration works', () async {
+      testVirtual('custom duration works', () async {
         controller.debounce(
           'test',
           () => controller.value++,
@@ -82,7 +86,7 @@ void main() {
         expect(controller.value, 1);
       });
 
-      test('allows calls after duration', () async {
+      testVirtual('allows calls after duration', () async {
         controller.throttle(
           'test',
           () => controller.value++,
@@ -113,7 +117,7 @@ void main() {
     });
 
     group('debounceAsync', () {
-      test('returns result after delay', () async {
+      testVirtual('returns result after delay', () async {
         final result = await controller.debounceAsync(
           'test',
           () async {
@@ -125,7 +129,7 @@ void main() {
         expect(result, 42);
       });
 
-      test('cancels previous and returns last result', () async {
+      testVirtual('cancels previous and returns last result', () async {
         final results = <int?>[];
 
         controller.debounceAsync('test', () async => 1).then((r) {
@@ -160,7 +164,7 @@ void main() {
         expect(value, 42);
       });
 
-      test('blocks while processing', () async {
+      testVirtual('blocks while processing', () async {
         int executionCount = 0;
 
         final future1 = controller.throttleAsync('test', () async {
@@ -181,7 +185,7 @@ void main() {
     });
 
     group('control methods', () {
-      test('cancel cancels specific limiter', () async {
+      testVirtual('cancel cancels specific limiter', () async {
         controller.debounce('test', () => controller.value++);
 
         controller.cancel('test');
@@ -191,7 +195,7 @@ void main() {
         expect(controller.value, 0);
       });
 
-      test('cancelAll cancels all', () async {
+      testVirtual('cancelAll cancels all', () async {
         controller.debounce('test1', () => controller.log.add('test1'));
         controller.debounce('test2', () => controller.log.add('test2'));
 
@@ -202,7 +206,7 @@ void main() {
         expect(controller.log, isEmpty);
       });
 
-      test('isLimiterActive returns correct state', () async {
+      testVirtual('isLimiterActive returns correct state', () async {
         expect(controller.isLimiterActive('test'), false);
 
         controller.debounce('test', () {});
@@ -229,7 +233,7 @@ void main() {
     });
 
     group('reuse', () {
-      test('same ID reuses limiter', () async {
+      testVirtual('same ID reuses limiter', () async {
         controller.debounce('search', () => controller.value = 1);
         await Future.delayed(const Duration(milliseconds: 100));
         controller.debounce('search', () => controller.value = 2);
@@ -241,7 +245,7 @@ void main() {
         expect(controller.value, 3);
       });
 
-      test('throttle with same ID reuses', () async {
+      testVirtual('throttle with same ID reuses', () async {
         controller.throttle(
           'submit',
           () => controller.value++,
@@ -265,6 +269,29 @@ void main() {
 
         expect(controller.value, 2);
       });
+    });
+
+    testVirtual('async limiters are counted, cleaned up and reconfigured',
+        () async {
+      Future<void> hang() => Completer<void>().future;
+      controller.debounceAsync('a', () async => 1);
+      controller.throttleAsync('b', hang);
+      expect(controller.activeLimitersCount, 2);
+      expect(controller.cleanupInactive(), 0, reason: 'both are busy');
+
+      // A new maxDuration applies from the next call on.
+      controller.cancel('b');
+      controller.throttleAsync('b', hang,
+          maxDuration: const Duration(milliseconds: 20));
+      await Future<void>.delayed(const Duration(milliseconds: 500));
+      expect(controller.activeLimitersCount, 0);
+      expect(controller.cleanupInactive(), 2);
+
+      controller.throttle('c', () {});
+      controller.debounceAsync('d', () async => 1);
+      controller.throttleAsync('e', () async {});
+      expect(controller.cleanupUnused(const Duration(days: -1)), 3);
+      expect(controller.totalLimitersCount, 0);
     });
   });
 }
