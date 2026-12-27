@@ -1,13 +1,22 @@
+<div align="center">
+
 # dart_debounce_throttle_redis
 
-Redis store for the `DistributedRateLimiter` of [`dart_debounce_throttle`](https://pub.dev/packages/dart_debounce_throttle): one rate limit shared by all your Dart servers.
+**One rate limit for all your Dart servers, enforced in Redis.**
 
-```yaml
-dependencies:
-  dart_debounce_throttle: ^3.0.0
-  dart_debounce_throttle_redis: ^1.0.0
-  redis: ^4.0.0
+The Redis store for `DistributedRateLimiter` of [`dart_debounce_throttle`](https://pub.dev/packages/dart_debounce_throttle).
+
+[![pub version](https://img.shields.io/pub/v/dart_debounce_throttle_redis?style=for-the-badge&color=02569B&label=pub)](https://pub.dev/packages/dart_debounce_throttle_redis) [![pub points](https://img.shields.io/pub/points/dart_debounce_throttle_redis?style=for-the-badge&color=0D9488&label=points)](https://pub.dev/packages/dart_debounce_throttle_redis/score) [![CI](https://img.shields.io/github/actions/workflow/status/brewkits/flutter_debounce_throttle/ci.yml?branch=main&style=for-the-badge&label=CI)](https://github.com/brewkits/flutter_debounce_throttle/actions/workflows/ci.yml) [![License: MIT](https://img.shields.io/badge/license-MIT-2563EB?style=for-the-badge)](https://github.com/brewkits/flutter_debounce_throttle/blob/main/LICENSE)
+
+</div>
+
+## Install
+
+```sh
+dart pub add dart_debounce_throttle dart_debounce_throttle_redis redis
 ```
+
+## Limit each user
 
 ```dart no-check
 import 'package:dart_debounce_throttle/dart_debounce_throttle.dart';
@@ -33,7 +42,8 @@ if (!await limiter.tryAcquire()) {
 }
 ```
 
-Choose a key that the client cannot make up, such as the authenticated user ID. `X-Forwarded-For` is sent by the client: only use it if your own proxy sets it.
+> [!IMPORTANT]
+> Choose a key that the client cannot make up, such as the authenticated user ID. `X-Forwarded-For` is sent by the client: only use it if your own proxy sets it.
 
 ## What you can rely on
 
