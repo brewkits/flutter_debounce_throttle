@@ -1,3 +1,8 @@
+## 3.1.1
+
+### Documentation
+- Updated pub.dev metadata: pointed `homepage` and `documentation` to the live demo at [brewkits.dev/flutter_debounce_throttle](https://brewkits.dev/flutter_debounce_throttle/), refined package description, and replaced the `ui` topic with `widgets`.
+
 ## 3.1.0
 
 ### Added
