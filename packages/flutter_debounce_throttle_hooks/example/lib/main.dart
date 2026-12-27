@@ -43,6 +43,7 @@ class _DemoHome extends StatelessWidget {
         appBar: AppBar(
           title: const Text('hooks demo'),
           bottom: const TabBar(
+            labelPadding: EdgeInsets.zero,
             tabs: [
               Tab(icon: Icon(Icons.search), text: 'Search'),
               Tab(icon: Icon(Icons.touch_app), text: 'Submit'),
@@ -76,23 +77,23 @@ class _SearchTab extends HookWidget {
     final results = useState(<String>[]);
     final isLoading = useState(false);
 
-    // useDebouncer auto-disposes when widget unmounts — no manual dispose needed
-    final debouncer = useDebouncer(duration: const Duration(milliseconds: 400));
+    // Disposed with the widget: no manual dispose needed.
+    final debouncer = useAsyncDebouncer(
+      duration: const Duration(milliseconds: 400),
+    );
 
-    void onChanged(String query) {
+    Future<void> onChanged(String query) async {
       keystrokes.value++;
-      debouncer.call(() async {
-        if (query.isEmpty) {
-          results.value = [];
-          return;
-        }
+      final result = await debouncer.callWithResult(() async {
+        if (query.isEmpty) return <String>[];
         isLoading.value = true;
         apiCalls.value++;
-        await Future.delayed(const Duration(milliseconds: 600));
-        results.value = List.generate(
-          4,
-          (i) => '$query · result ${i + 1}',
-        );
+        await Future<void>.delayed(const Duration(milliseconds: 600));
+        return List.generate(4, (i) => '$query · result ${i + 1}');
+      });
+      // Not called if a newer search took over, or after dispose.
+      result.whenSuccess((found) {
+        results.value = found ?? [];
         isLoading.value = false;
       });
     }
@@ -153,11 +154,12 @@ class _SearchTab extends HookWidget {
                   ),
           ),
           _CodeSnippet(
-            'final debouncer = useDebouncer(duration: 400.ms);\n'
+            'final debouncer = useAsyncDebouncer();\n'
             '\n'
-            'TextField(\n'
-            '  onChanged: (q) => debouncer(() => api.search(q)),\n'
-            ')',
+            'final result = await debouncer\n'
+            '    .callWithResult(() => api.search(query));\n'
+            '// Outdated results never get here.\n'
+            'result.whenSuccess(showResults);',
           ),
         ],
       ),
@@ -165,7 +167,7 @@ class _SearchTab extends HookWidget {
   }
 }
 
-// ─── Tab 2: Throttled Submit ──────────────────────────────────────────────────
+// ─── Tab 2: Locked Submit ──────────────────────────────────────────────────
 
 class _SubmitTab extends HookWidget {
   const _SubmitTab();
@@ -173,27 +175,29 @@ class _SubmitTab extends HookWidget {
   @override
   Widget build(BuildContext context) {
     final taps = useState(0);
+    final started = useState(0);
     final submitted = useState(0);
     final isSubmitting = useState(false);
     final lastStatus = useState('');
 
-    // useThrottler auto-disposes — no dispose() needed
-    final throttler =
-        useThrottler(duration: const Duration(milliseconds: 3000));
+    // Locked until the payment ends, however long it takes.
+    final throttler = useAsyncThrottler();
 
     void onTap() {
       taps.value++;
       throttler.call(() async {
+        started.value++;
         isSubmitting.value = true;
         lastStatus.value = 'Processing...';
         await Future.delayed(const Duration(seconds: 2));
+        if (!context.mounted) return;
         submitted.value++;
         lastStatus.value = 'Payment successful!';
         isSubmitting.value = false;
       });
     }
 
-    final blocked = taps.value - submitted.value;
+    final blocked = taps.value - started.value;
 
     return Padding(
       padding: const EdgeInsets.all(24),
@@ -204,7 +208,7 @@ class _SubmitTab extends HookWidget {
               style: Theme.of(context).textTheme.titleLarge),
           const SizedBox(height: 4),
           const Text(
-            'Only 1 payment fires per 3 seconds.',
+            'A new payment can only start after the last one ends.',
             style: TextStyle(color: Colors.grey),
           ),
           const SizedBox(height: 36),
@@ -279,7 +283,7 @@ class _SubmitTab extends HookWidget {
           ),
           const SizedBox(height: 24),
           _CodeSnippet(
-            'final throttler = useThrottler(duration: 3.seconds);\n'
+            'final throttler = useAsyncThrottler();\n'
             '\n'
             'GestureDetector(\n'
             '  onTap: () => throttler(() => submitPayment()),\n'
