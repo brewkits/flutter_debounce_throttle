@@ -7,6 +7,7 @@ Practical patterns and recommendations for common use cases.
 ## Table of Contents
 
 - [Button Anti-Spam](#button-anti-spam)
+- [Payments and Timeouts](#payments-and-timeouts)
 - [Search Input](#search-input)
 - [Form Validation](#form-validation)
 - [API Rate Limiting](#api-rate-limiting)
@@ -41,6 +42,40 @@ ThrottledInkWell(
   child: Text('Details'),
 );
 ```
+
+---
+
+## Payments and Timeouts
+
+After a timeout you do not know if the payment went through. Ask the server while the button is still locked, instead of letting the user pay again blindly:
+
+```dart
+import 'dart:async';
+
+AsyncThrottledCallbackBuilder(
+  onPressed: () async {
+    try {
+      await api
+          .pay(order, idempotencyKey: paymentKey)
+          .timeout(const Duration(seconds: 20));
+      showSuccess();
+    } on TimeoutException {
+      // Asks the server. The answer may still be "pending".
+      await showPaymentStatus(paymentKey);
+    }
+  },
+  onError: (error, stackTrace) => showError(error),
+  builder: (context, pay, isLoading) => FilledButton(
+    onPressed: isLoading ? null : pay,
+    child: Text(isLoading ? 'Paying...' : 'Pay'),
+  ),
+);
+```
+
+- **Create the key once per payment, outside `onPressed`**, and reuse it for retries. With a new key for each tap, the server cannot detect duplicates.
+- **Put the timeout on the request, not on the lock.** `maxDuration` unlocks the button while the payment may still be running.
+- **Do not report success in `onSuccess` here.** It also runs after a timeout that you caught.
+- A timeout stops the waiting, not the request. A lost connection is just as uncertain, so handle the network errors of your HTTP client in the same way.
 
 ---
 
