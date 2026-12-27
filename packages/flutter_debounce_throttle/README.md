@@ -9,7 +9,13 @@ Debounce, throttle, async locks and rate limiting: as widgets, hooks, Riverpod c
 
 </div>
 
-![Left, a timer: three payments sent and the results for "da" under the query "dart". Right, this package: one payment and the right results.](https://raw.githubusercontent.com/brewkits/flutter_debounce_throttle/main/docs/images/demo_before_after.gif)
+[![Left, a timer: three payments sent and the results for "da" under the query "dart". Right, this package: one payment and the right results.](https://raw.githubusercontent.com/brewkits/flutter_debounce_throttle/main/docs/images/demo_before_after.gif)](https://brewkits.dev/flutter_debounce_throttle/)
+
+<div align="center">
+
+**[▶ Try it in your browser](https://brewkits.dev/flutter_debounce_throttle/)**
+
+</div>
 
 ## Why you will like it
 
