@@ -1,16 +1,23 @@
 <div align="center">
 
-# flutter_debounce_throttle
+[![flutter_debounce_throttle: Stop double submits and outdated search results in Flutter.](https://raw.githubusercontent.com/brewkits/flutter_debounce_throttle/main/docs/images/banner_flutter_debounce_throttle.png)](https://pub.dev/packages/flutter_debounce_throttle)
 
-**Stop double submits and outdated search results in Flutter.**
+**Stop double submits and outdated search results in Flutter.**<br>
+Debounce, throttle, async locks and rate limiting: as widgets, hooks, Riverpod controllers and pure Dart.
 
-Debounce, throttle, async locks and rate limiting, as widgets, hooks, Riverpod controllers and pure Dart.
-
-[![pub version](https://img.shields.io/pub/v/flutter_debounce_throttle?style=for-the-badge&color=02569B&label=pub)](https://pub.dev/packages/flutter_debounce_throttle) [![pub points](https://img.shields.io/pub/points/flutter_debounce_throttle?style=for-the-badge&color=0D9488&label=points)](https://pub.dev/packages/flutter_debounce_throttle/score) [![CI](https://img.shields.io/github/actions/workflow/status/brewkits/flutter_debounce_throttle/ci.yml?branch=main&style=for-the-badge&label=CI)](https://github.com/brewkits/flutter_debounce_throttle/actions/workflows/ci.yml) [![License: MIT](https://img.shields.io/badge/license-MIT-2563EB?style=for-the-badge)](https://github.com/brewkits/flutter_debounce_throttle/blob/main/LICENSE)
+[![pub version](https://img.shields.io/pub/v/flutter_debounce_throttle?style=flat-square&color=02569B&label=pub)](https://pub.dev/packages/flutter_debounce_throttle) [![pub points](https://img.shields.io/pub/points/flutter_debounce_throttle?style=flat-square&color=0D9488&label=points)](https://pub.dev/packages/flutter_debounce_throttle/score) [![CI](https://img.shields.io/github/actions/workflow/status/brewkits/flutter_debounce_throttle/ci.yml?branch=main&style=flat-square&label=CI)](https://github.com/brewkits/flutter_debounce_throttle/actions/workflows/ci.yml) [![License: MIT](https://img.shields.io/badge/license-MIT-2563EB?style=flat-square)](https://github.com/brewkits/flutter_debounce_throttle/blob/main/LICENSE)
 
 </div>
 
 ![Left, a timer: three payments sent and the results for "da" under the query "dart". Right, this package: one payment and the right results.](https://raw.githubusercontent.com/brewkits/flutter_debounce_throttle/main/docs/images/demo_before_after.gif)
+
+## Why you will like it
+
+- 💳 **No double submits.** The button stays locked until the request ends, not just for 500 ms.
+- 🔎 **No outdated results.** An old answer never replaces a newer one.
+- 🧹 **Nothing to clean up.** Widgets, hooks and Riverpod controllers dispose themselves.
+- 📣 **Nothing fails in silence.** Async calls tell you whether they ran, and errors reach your handler.
+- 🪶 **Small.** The core is pure Dart and depends only on `meta`.
 
 ## Install
 
@@ -58,6 +65,39 @@ DebouncedQueryBuilder<List<User>>(
 ```
 
 Both show the loading state and clean up with the widget. No `Timer`, no `dispose()`.
+
+## What you no longer write
+
+A safe search by hand needs a timer, a request counter, a loading flag and `dispose()`:
+
+```dart no-check
+Timer? _timer;
+int _requestId = 0;
+bool _isLoading = false;
+
+void _onChanged(String query) {
+  _timer?.cancel();
+  _timer = Timer(const Duration(milliseconds: 300), () async {
+    final id = ++_requestId;
+    setState(() => _isLoading = true);
+    try {
+      final users = await api.search(query);
+      if (!mounted || id != _requestId) return;
+      setState(() => _users = users);
+    } finally {
+      if (mounted && id == _requestId) setState(() => _isLoading = false);
+    }
+  });
+}
+
+@override
+void dispose() {
+  _timer?.cancel();
+  super.dispose();
+}
+```
+
+`DebouncedQueryBuilder` above does all of it.
 
 ## Which one do I need?
 
@@ -150,7 +190,7 @@ One debounced callback on one screen? A `Timer` is enough. See the [full compari
 
 ## Tested
 
-- Every change runs the analyzer, all tests and a coverage check of at least 95% per package in [CI](https://github.com/brewkits/flutter_debounce_throttle/actions/workflows/ci.yml).
+- More than 700 tests. Every change runs them all, the analyzer, and a coverage check of at least 95% per package in [CI](https://github.com/brewkits/flutter_debounce_throttle/actions/workflows/ci.yml).
 - CI also covers the oldest supported Flutter, and Riverpod 2.6 and 3.
 - Widget tests fail on leftover timers and leaked objects.
 - The Dart samples on this page are compiled in CI.
@@ -169,6 +209,8 @@ One debounced callback on one screen? A `Timer` is enough. See the [full compari
 ---
 
 <div align="center">
+
+**Did it save you a bug?** A [⭐ on GitHub](https://github.com/brewkits/flutter_debounce_throttle) or a 👍 on pub.dev helps others find it.
 
 Made by **[BrewKits](https://brewkits.dev)** &nbsp;·&nbsp; [Library page](https://brewkits.dev/libraries/flutter-debounce-throttle) &nbsp;·&nbsp; [GitHub](https://github.com/brewkits/flutter_debounce_throttle) &nbsp;·&nbsp; [Report an issue](https://github.com/brewkits/flutter_debounce_throttle/issues)
 

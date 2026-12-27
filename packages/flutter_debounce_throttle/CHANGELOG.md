@@ -1,3 +1,7 @@
+## 3.0.1
+
+- New README. No code changes.
+
 ## 3.0.0
 
 See the [migration guide](https://github.com/brewkits/flutter_debounce_throttle/blob/main/MIGRATION_GUIDE.md#from-2x-to-30), and the changelog of `dart_debounce_throttle` for the core classes.

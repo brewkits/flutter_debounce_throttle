@@ -1,6 +1,6 @@
 name: dart_debounce_throttle_redis
 description: Redis store for dart_debounce_throttle. Rate limits shared by several Dart servers, enforced atomically in Redis.
-version: 1.0.0
+version: 1.0.1
 homepage: https://github.com/brewkits/flutter_debounce_throttle
 repository: https://github.com/brewkits/flutter_debounce_throttle/tree/main/packages/dart_debounce_throttle_redis
 issue_tracker: https://github.com/brewkits/flutter_debounce_throttle/issues

@@ -1,12 +1,11 @@
 <div align="center">
 
-# flutter_debounce_throttle_hooks
+[![flutter_debounce_throttle_hooks: Debounce and throttle as Flutter hooks.](https://raw.githubusercontent.com/brewkits/flutter_debounce_throttle/main/docs/images/banner_flutter_debounce_throttle_hooks.png)](https://pub.dev/packages/flutter_debounce_throttle_hooks)
 
-**Debounce and throttle as Flutter hooks.**
-
+**Debounce and throttle as Flutter hooks.**<br>
 Every limiter is disposed with its widget: no `initState`, no `dispose()`.
 
-[![pub version](https://img.shields.io/pub/v/flutter_debounce_throttle_hooks?style=for-the-badge&color=02569B&label=pub)](https://pub.dev/packages/flutter_debounce_throttle_hooks) [![pub points](https://img.shields.io/pub/points/flutter_debounce_throttle_hooks?style=for-the-badge&color=0D9488&label=points)](https://pub.dev/packages/flutter_debounce_throttle_hooks/score) [![CI](https://img.shields.io/github/actions/workflow/status/brewkits/flutter_debounce_throttle/ci.yml?branch=main&style=for-the-badge&label=CI)](https://github.com/brewkits/flutter_debounce_throttle/actions/workflows/ci.yml) [![License: MIT](https://img.shields.io/badge/license-MIT-2563EB?style=for-the-badge)](https://github.com/brewkits/flutter_debounce_throttle/blob/main/LICENSE)
+[![pub version](https://img.shields.io/pub/v/flutter_debounce_throttle_hooks?style=flat-square&color=02569B&label=pub)](https://pub.dev/packages/flutter_debounce_throttle_hooks) [![pub points](https://img.shields.io/pub/points/flutter_debounce_throttle_hooks?style=flat-square&color=0D9488&label=points)](https://pub.dev/packages/flutter_debounce_throttle_hooks/score) [![CI](https://img.shields.io/github/actions/workflow/status/brewkits/flutter_debounce_throttle/ci.yml?branch=main&style=flat-square&label=CI)](https://github.com/brewkits/flutter_debounce_throttle/actions/workflows/ci.yml) [![License: MIT](https://img.shields.io/badge/license-MIT-2563EB?style=flat-square)](https://github.com/brewkits/flutter_debounce_throttle/blob/main/LICENSE)
 
 </div>
 
@@ -86,7 +85,7 @@ class PayButton extends HookWidget {
 
 ## Tested
 
-- Every change runs the analyzer, all tests and a coverage check of at least 95% per package in [CI](https://github.com/brewkits/flutter_debounce_throttle/actions/workflows/ci.yml).
+- More than 700 tests. Every change runs them all, the analyzer, and a coverage check of at least 95% per package in [CI](https://github.com/brewkits/flutter_debounce_throttle/actions/workflows/ci.yml).
 - CI also covers the oldest supported Flutter, and Riverpod 2.6 and 3.
 - Widget tests fail on leftover timers and leaked objects.
 - The Dart samples on this page are compiled in CI.
@@ -105,6 +104,8 @@ class PayButton extends HookWidget {
 ---
 
 <div align="center">
+
+**Did it save you a bug?** A [⭐ on GitHub](https://github.com/brewkits/flutter_debounce_throttle) or a 👍 on pub.dev helps others find it.
 
 Made by **[BrewKits](https://brewkits.dev)** &nbsp;·&nbsp; [GitHub](https://github.com/brewkits/flutter_debounce_throttle) &nbsp;·&nbsp; [Report an issue](https://github.com/brewkits/flutter_debounce_throttle/issues)
 
