@@ -351,6 +351,23 @@ DebouncedBuilder(
 )
 ```
 
+### DebouncedTextField
+
+A `TextField` that calls `onChanged` once the user stops typing. Use it to filter a list or validate input.
+
+```dart
+DebouncedTextField(
+  duration: Duration(milliseconds: 300),
+  onChanged: (text) => setState(() => filterText = text),
+  decoration: InputDecoration(labelText: 'Filter'),
+)
+```
+
+- Submitting runs a pending `onChanged` first, then `onSubmitted`.
+- Changes made through the `controller` do not call `onChanged`, as with `TextField`.
+- A pending call is dropped when the widget is removed.
+- For a search that calls an API, use `DebouncedQueryBuilder`: it also ignores outdated answers.
+
 ### DebouncedQueryBuilder
 
 ```dart
