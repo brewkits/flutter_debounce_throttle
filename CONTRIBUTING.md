@@ -16,7 +16,7 @@ Thank you for your interest in contributing! This document covers how to contrib
 ```bash
 git clone https://github.com/brewkits/flutter_debounce_throttle
 cd flutter_debounce_throttle
-melos bootstrap
+melos bootstrap --no-example && melos bootstrap  # twice on a fresh clone: the first run links the packages
 ```
 
 ### Running Tests
