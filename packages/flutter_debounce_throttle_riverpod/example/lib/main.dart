@@ -133,30 +133,20 @@ class SearchNotifier extends Notifier<SearchState> {
     return SearchState.initial();
   }
 
-  void search(String query) {
-    if (query.isEmpty) {
-      state = state.copyWith(results: [], loading: false);
-      return;
-    }
-
-    _limiter.debounce(
+  Future<void> search(String query) async {
+    final result = await _limiter.debounceAsyncResult(
       'search',
       () async {
-        state = state.copyWith(loading: true);
-        await Future.delayed(const Duration(milliseconds: 600));
-        final results = [
-          '$query · result 1',
-          '$query · result 2',
-          '$query · result 3',
-          '$query · result 4',
-        ];
-        state = state.copyWith(
-          results: results,
-          loading: false,
-          apiCalls: state.apiCalls + 1,
-        );
+        if (query.isEmpty) return <String>[];
+        state = state.copyWith(loading: true, apiCalls: state.apiCalls + 1);
+        await Future<void>.delayed(const Duration(milliseconds: 600));
+        return [for (var i = 1; i <= 4; i++) '$query · result $i'];
       },
       duration: const Duration(milliseconds: 400),
+    );
+    // Not called if a newer search took over, or the provider was disposed.
+    result.whenSuccess(
+      (found) => state = state.copyWith(results: found, loading: false),
     );
   }
 }
@@ -323,12 +313,15 @@ class SearchNotifier extends Notifier<SearchState> {
     return SearchState.initial();
   }
 
-  void search(String query) {
-    _limiter.debounce('search', () async {
-      state = state.copyWith(loading: true);
-      final results = await api.search(query);
-      state = state.copyWith(results: results);
-    }, duration: Duration(milliseconds: 400));
+  Future<void> search(String query) async {
+    final result = await _limiter.debounceAsyncResult(
+      'search',
+      () => api.search(query),
+    );
+    // Outdated results never get here.
+    result.whenSuccess(
+      (found) => state = state.copyWith(results: found),
+    );
   }
 }'''),
         ],
@@ -338,7 +331,7 @@ class SearchNotifier extends Notifier<SearchState> {
 }
 
 // ============================================================================
-// TAB 2: SUBMIT PROTECTION (THROTTLE)
+// TAB 2: SUBMIT PROTECTION (ASYNC LOCK)
 // ============================================================================
 
 enum SubmitStatus { idle, submitting, done }
@@ -346,28 +339,33 @@ enum SubmitStatus { idle, submitting, done }
 class SubmitState {
   final SubmitStatus status;
   final int attempts;
+  final int started;
   final int submitted;
 
   const SubmitState({
     required this.status,
     required this.attempts,
+    required this.started,
     required this.submitted,
   });
 
   factory SubmitState.initial() => const SubmitState(
         status: SubmitStatus.idle,
         attempts: 0,
+        started: 0,
         submitted: 0,
       );
 
   SubmitState copyWith({
     SubmitStatus? status,
     int? attempts,
+    int? started,
     int? submitted,
   }) {
     return SubmitState(
       status: status ?? this.status,
       attempts: attempts ?? this.attempts,
+      started: started ?? this.started,
       submitted: submitted ?? this.submitted,
     );
   }
@@ -382,24 +380,22 @@ class SubmitNotifier extends Notifier<SubmitState> {
     return SubmitState.initial();
   }
 
-  void submit() {
-    final newAttempts = state.attempts + 1;
-    state = state.copyWith(attempts: newAttempts);
+  /// Locked until the payment ends, however long it takes.
+  Future<void> submit() {
+    state = state.copyWith(attempts: state.attempts + 1);
 
-    _limiter.throttle(
-      'submit',
-      () async {
-        state = state.copyWith(status: SubmitStatus.submitting);
-        await Future.delayed(const Duration(seconds: 2));
-        state = state.copyWith(
-          status: SubmitStatus.done,
-          submitted: state.submitted + 1,
-        );
-        await Future.delayed(const Duration(seconds: 1));
-        state = state.copyWith(status: SubmitStatus.idle);
-      },
-      duration: const Duration(seconds: 3),
-    );
+    return _limiter.throttleAsync('submit', () async {
+      state = state.copyWith(
+        status: SubmitStatus.submitting,
+        started: state.started + 1,
+      );
+      await Future<void>.delayed(const Duration(seconds: 2));
+      if (!_limiter.isActive('submit')) return; // provider disposed
+      state = state.copyWith(
+        status: SubmitStatus.done,
+        submitted: state.submitted + 1,
+      );
+    });
   }
 }
 
@@ -414,7 +410,7 @@ class _SubmitTab extends ConsumerWidget {
     final theme = Theme.of(context);
     final submitState = ref.watch(submitNotifierProvider);
     final notifier = ref.read(submitNotifierProvider.notifier);
-    final blocked = submitState.attempts - submitState.submitted;
+    final blocked = submitState.attempts - submitState.started;
 
     final isSubmitting = submitState.status == SubmitStatus.submitting;
     final isDone = submitState.status == SubmitStatus.done;
@@ -438,7 +434,7 @@ class _SubmitTab extends ConsumerWidget {
                   ),
                   const SizedBox(height: 6),
                   Text(
-                    'Throttle (3s) prevents accidental double-payments. Tap rapidly — only one fires.',
+                    'Locked until the payment ends. Tap rapidly: only one is sent.',
                     textAlign: TextAlign.center,
                     style: theme.textTheme.bodyMedium?.copyWith(
                       color: theme.colorScheme.onSurfaceVariant,
@@ -480,7 +476,8 @@ class _SubmitTab extends ConsumerWidget {
           SizedBox(
             height: 64,
             child: FilledButton.icon(
-              onPressed: isSubmitting ? null : notifier.submit,
+              // Stays enabled so that the demo can count the blocked taps.
+              onPressed: notifier.submit,
               icon: isSubmitting
                   ? const SizedBox(
                       width: 20,
@@ -507,10 +504,10 @@ class _SubmitTab extends ConsumerWidget {
           const SizedBox(height: 12),
           Text(
             isSubmitting
-                ? 'Payment in progress — extra taps are blocked'
+                ? 'Payment in progress: extra taps are blocked'
                 : isDone
-                    ? 'Payment complete! Throttle resets in ~1s'
-                    : 'Tap rapidly to test throttle protection',
+                    ? 'Payment complete. You can pay again.'
+                    : 'Tap rapidly to test the lock',
             textAlign: TextAlign.center,
             style: theme.textTheme.bodySmall?.copyWith(
               color: isSubmitting
@@ -521,7 +518,7 @@ class _SubmitTab extends ConsumerWidget {
             ),
           ),
           const SizedBox(height: 24),
-          _CodeSnippet('''// Throttle with 3-second lock window
+          _CodeSnippet('''// Locked until the payment ends
 class SubmitNotifier extends Notifier<SubmitState> {
   late EventLimiterController _limiter;
 
@@ -531,15 +528,12 @@ class SubmitNotifier extends Notifier<SubmitState> {
     return SubmitState.initial();
   }
 
-  void submit() {
-    state = state.copyWith(attempts: state.attempts + 1);
-
-    _limiter.throttle('submit', () async {
-      state = state.copyWith(status: SubmitStatus.submitting);
-      await api.processPayment();
-      state = state.copyWith(status: SubmitStatus.done);
-    }, duration: Duration(seconds: 3));
-  }
+  Future<void> submit() =>
+      _limiter.throttleAsync('submit', () async {
+        state = state.copyWith(status: SubmitStatus.submitting);
+        await api.processPayment();
+        state = state.copyWith(status: SubmitStatus.done);
+      });
 }'''),
         ],
       ),
@@ -571,50 +565,31 @@ final logNotifierProvider =
 
 class AutoDisposeSearchNotifier extends Notifier<SearchState> {
   late EventLimiterController _limiter;
+  late LogNotifier _log;
+  int _latest = 0;
 
   @override
   SearchState build() {
     _limiter = ref.eventLimiter();
-
-    ref.onDispose(() {
-      ref.read(logNotifierProvider.notifier).addLog(
-            'Provider reset — debounce CANCELLED',
-          );
-    });
-
+    // Read here, because `ref` must not be used once the provider is disposed.
+    _log = ref.read(logNotifierProvider.notifier);
     return SearchState.initial();
   }
 
-  void search(String query, {required void Function() onStarted}) {
-    if (query.isEmpty) {
-      state = state.copyWith(results: [], loading: false);
-      return;
-    }
+  Future<void> search(String query) async {
+    final id = ++_latest;
+    if (query.isEmpty) return _limiter.cancel('auto-search');
+    _log.addLog('"$query": waiting 800ms');
 
-    onStarted();
-
-    _limiter.debounce(
+    final result = await _limiter.debounceAsyncResult(
       'auto-search',
-      () async {
-        ref
-            .read(logNotifierProvider.notifier)
-            .addLog('Debounce fired — API called');
-        state = state.copyWith(loading: true);
-        await Future.delayed(const Duration(milliseconds: 600));
-        final results = [
-          '$query · result 1',
-          '$query · result 2',
-          '$query · result 3',
-          '$query · result 4',
-        ];
-        state = state.copyWith(
-          results: results,
-          loading: false,
-          apiCalls: state.apiCalls + 1,
-        );
-      },
+      () async => _log.addLog('"$query": API called'),
       duration: const Duration(milliseconds: 800),
     );
+    // Only the last search can still be waiting when the provider is reset.
+    if (result.isCancelled && id == _latest) {
+      _log.addLog('Provider reset: "$query" CANCELLED');
+    }
   }
 }
 
@@ -660,7 +635,7 @@ class _AutoDisposeTabState extends ConsumerState<_AutoDisposeTab> {
 
     ref.listen(logNotifierProvider, (_, __) => _scrollToBottom());
 
-    return Padding(
+    return SingleChildScrollView(
       padding: const EdgeInsets.all(16),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -679,7 +654,7 @@ class _AutoDisposeTabState extends ConsumerState<_AutoDisposeTab> {
                   ),
                   const SizedBox(height: 6),
                   Text(
-                    'Type → then tap "Reset Provider" before the debounce fires. The pending debounce is CANCELLED.',
+                    'Type, then tap "Reset Provider" within 800ms. The waiting call is cancelled.',
                     textAlign: TextAlign.center,
                     style: theme.textTheme.bodyMedium?.copyWith(
                       color: theme.colorScheme.onSurfaceVariant,
@@ -692,16 +667,7 @@ class _AutoDisposeTabState extends ConsumerState<_AutoDisposeTab> {
           const SizedBox(height: 16),
           TextField(
             controller: _textController,
-            onChanged: (value) {
-              searchNotifier.search(
-                value,
-                onStarted: () {
-                  ref.read(logNotifierProvider.notifier).addLog(
-                        'Started debouncing... (800ms window)',
-                      );
-                },
-              );
-            },
+            onChanged: searchNotifier.search,
             decoration: const InputDecoration(
               labelText: 'Type to start debouncing...',
               hintText: 'Then hit Reset before it fires!',
@@ -739,7 +705,8 @@ class _AutoDisposeTabState extends ConsumerState<_AutoDisposeTab> {
             ],
           ),
           const SizedBox(height: 12),
-          Expanded(
+          SizedBox(
+            height: 240,
             child: Card(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
@@ -787,27 +754,20 @@ class _AutoDisposeTabState extends ConsumerState<_AutoDisposeTab> {
             ),
           ),
           const SizedBox(height: 12),
-          _CodeSnippet('''// ref.onDispose fires when provider is invalidated
+          _CodeSnippet('''// Disposed with the provider
 class AutoDisposeSearchNotifier extends Notifier<SearchState> {
   late EventLimiterController _limiter;
 
   @override
   SearchState build() {
-    _limiter = ref.eventLimiter(); // bound to lifecycle
-
-    ref.onDispose(() {
-      // _limiter.dispose() is called automatically —
-      // any pending debounce timer is CANCELLED here
-      log.add("Provider reset — debounce CANCELLED");
-    });
-
+    _limiter = ref.eventLimiter(); // no onDispose needed
     return SearchState.initial();
   }
 }
 
 // In widget:
-// ref.invalidate(autoDisposeSearchProvider);
-// → provider rebuilds → old limiter disposed → timer cancelled'''),
+ref.invalidate(autoDisposeSearchProvider);
+// The old limiter is disposed and its timer cancelled.'''),
         ],
       ),
     );
@@ -910,7 +870,7 @@ class _LogTile extends StatelessWidget {
     final theme = Theme.of(context);
     final isCancelled = message.contains('CANCELLED');
     final isFired = message.contains('API called');
-    final isStarted = message.contains('Started debouncing');
+    final isStarted = message.contains('waiting');
 
     Color textColor;
     IconData iconData;

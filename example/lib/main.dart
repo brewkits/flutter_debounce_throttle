@@ -730,6 +730,7 @@ class _ButtonDemoState extends State<ButtonDemo> {
 
     // Simulate API call
     await Future.delayed(const Duration(seconds: 2));
+    if (!mounted) return;
 
     setState(() {
       _submitCount++;
@@ -937,7 +938,7 @@ class _AdvancedDemoState extends State<AdvancedDemo> {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
 
-    return Padding(
+    return SingleChildScrollView(
       padding: const EdgeInsets.all(16),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -1027,6 +1028,7 @@ class _AdvancedDemoState extends State<AdvancedDemo> {
               });
 
               await Future.delayed(const Duration(seconds: 2));
+              if (!mounted) return;
 
               setState(() {
                 _completedCount++;
@@ -1078,7 +1080,8 @@ class _AdvancedDemoState extends State<AdvancedDemo> {
             ],
           ),
           const SizedBox(height: 16),
-          Expanded(
+          SizedBox(
+            height: 260,
             child: Card(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,

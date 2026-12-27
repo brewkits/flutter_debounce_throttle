@@ -1,0 +1,25 @@
+name: demos
+description: Tests the example apps and records the GIFs in docs/images.
+publish_to: none
+
+environment:
+  sdk: ^3.0.0
+
+dev_dependencies:
+  example:
+    path: ../../example
+  flutter_debounce_throttle_example:
+    path: ../../packages/flutter_debounce_throttle/example
+  flutter_debounce_throttle_hooks_example:
+    path: ../../packages/flutter_debounce_throttle_hooks/example
+  flutter_debounce_throttle_riverpod_example:
+    path: ../../packages/flutter_debounce_throttle_riverpod/example
+  flutter:
+    sdk: flutter
+  flutter_lints: ^6.0.0
+  flutter_riverpod: ">=2.6.0 <4.0.0"
+  flutter_test:
+    sdk: flutter
+
+flutter:
+  uses-material-design: true

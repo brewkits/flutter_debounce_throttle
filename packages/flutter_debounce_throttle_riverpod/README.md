@@ -2,48 +2,28 @@
 
 # flutter_debounce_throttle_riverpod
 
-**Lifecycle-safe Riverpod `Ref`-bound debounce, throttle & concurrency controllers for `flutter_debounce_throttle`**
+**Debounce and throttle in Riverpod notifiers.**
 
-[![pub.dev](https://img.shields.io/pub/v/flutter_debounce_throttle_riverpod?style=flat-square&color=02569B&label=pub.dev)](https://pub.dev/packages/flutter_debounce_throttle_riverpod)
-[![pub points](https://img.shields.io/pub/points/flutter_debounce_throttle_riverpod?style=flat-square&color=0D9488&label=pub%20points)](https://pub.dev/packages/flutter_debounce_throttle_riverpod/score)
-[![CI](https://img.shields.io/github/actions/workflow/status/brewkits/flutter_debounce_throttle/ci.yml?branch=main&style=flat-square&label=CI)](https://github.com/brewkits/flutter_debounce_throttle/actions/workflows/ci.yml)
-[![License](https://img.shields.io/badge/License-MIT-2563EB?style=flat-square)](https://opensource.org/licenses/MIT)
+`ref.eventLimiter()` cancels its timers when the provider is disposed or rebuilt. Works with Riverpod 2.6 and 3.
+
+[![pub version](https://img.shields.io/pub/v/flutter_debounce_throttle_riverpod?style=for-the-badge&color=02569B&label=pub)](https://pub.dev/packages/flutter_debounce_throttle_riverpod) [![pub points](https://img.shields.io/pub/points/flutter_debounce_throttle_riverpod?style=for-the-badge&color=0D9488&label=points)](https://pub.dev/packages/flutter_debounce_throttle_riverpod/score) [![CI](https://img.shields.io/github/actions/workflow/status/brewkits/flutter_debounce_throttle/ci.yml?branch=main&style=for-the-badge&label=CI)](https://github.com/brewkits/flutter_debounce_throttle/actions/workflows/ci.yml) [![License: MIT](https://img.shields.io/badge/license-MIT-2563EB?style=for-the-badge)](https://github.com/brewkits/flutter_debounce_throttle/blob/main/LICENSE)
 
 </div>
 
----
-
-Riverpod integration for [flutter_debounce_throttle](https://pub.dev/packages/flutter_debounce_throttle).  
-`EventLimiterController` ties debounce/throttle timers to a Riverpod `Ref` lifecycle — zero boilerplate, auto-cleanup on provider dispose.
-
-| Debounced Search Notifier | Provider Auto-Dispose |
+| One API call for eight keystrokes | Cancelled with the provider |
 |:---:|:---:|
-| ![Riverpod Search](https://raw.githubusercontent.com/brewkits/flutter_debounce_throttle/main/docs/images/demo_riverpod_debounce.gif) | ![Auto-Dispose](https://raw.githubusercontent.com/brewkits/flutter_debounce_throttle/main/docs/images/demo_riverpod_autodispose.gif) |
+| ![Typing "riverpod" calls the API once](https://raw.githubusercontent.com/brewkits/flutter_debounce_throttle/main/docs/images/demo_riverpod_debounce.gif) | ![Resetting the provider cancels the waiting call](https://raw.githubusercontent.com/brewkits/flutter_debounce_throttle/main/docs/images/demo_riverpod_autodispose.gif) |
 
----
+## Install
 
-## Why this package?
-
-A `Timer` in a `Notifier` has to be cancelled when the provider is disposed or rebuilt. `ref.eventLimiter()` registers that for you.
-
----
-
-## Installation
-
-```yaml
-dependencies:
-  flutter_debounce_throttle_riverpod: ^1.0.3
+```sh
+flutter pub add flutter_debounce_throttle_riverpod
 ```
 
----
-
-## Quick start
-
-### Notifier (recommended)
+## Use it in a notifier
 
 ```dart no-check
-@riverpod
-class SearchNotifier extends _$SearchNotifier {
+class SearchNotifier extends Notifier<SearchState> {
   // Not `late final`: build() runs again on every rebuild.
   late EventLimiterController _limiter;
 
@@ -54,50 +34,63 @@ class SearchNotifier extends _$SearchNotifier {
   }
 
   Future<void> onSearch(String query) async {
-    state = SearchState.loading();
     final result = await _limiter.debounceAsyncResult(
       'search',
       () => api.search(query),
     );
-    // Cancelled: a newer search took over, or the provider was disposed.
+    // Not called if a newer search took over, or the provider was disposed.
     result.whenSuccess((users) => state = SearchState.data(users));
   }
+
+  // Locked until the request ends, however long it takes.
+  Future<void> onSubmit() =>
+      _limiter.throttleAsync('submit', () => api.submit());
 }
 ```
 
----
+It works the same with `@riverpod` classes and `AsyncNotifier`.
 
-## Quality Assurance
+## What the controller can do
 
-| Check | How |
+| Method | Use it to |
 | :--- | :--- |
-| **Every change** | Formatting, static analysis, all tests and at least 95% line coverage per package, in [CI](https://github.com/brewkits/flutter_debounce_throttle/actions/workflows/ci.yml) |
-| **Supported versions** | CI also runs against the oldest supported Flutter and against Riverpod 2.6 and 3 |
-| **Clean-up** | Widget tests fail on leftover timers, stream subscriptions and leaked objects |
-| **Documentation** | The Dart samples in the guides are compiled in CI |
+| `debounce`, `throttle` | Limit a synchronous action |
+| `debounceAsyncResult` | Search: only the last request counts, and you see which were cancelled |
+| `debounceAsync` | The same, with `null` for a cancelled call |
+| `throttleAsync` | Submit: locked until the request ends |
+| `cancel(id)`, `cancelAll()` | Stop waiting calls |
 
----
+Each ID has its own limiter, so one controller serves a whole notifier.
 
-## Which Package?
+## Packages
 
-| You are building... | Package |
-|---------------------|---------|
-| Flutter app + **Riverpod** | **`flutter_debounce_throttle_riverpod`** ← you are here |
-| Flutter app + hooks | [`flutter_debounce_throttle_hooks`](https://pub.dev/packages/flutter_debounce_throttle_hooks) |
-| Flutter app (most users) | [`flutter_debounce_throttle`](https://pub.dev/packages/flutter_debounce_throttle) |
+| For | Package | What you get |
+| :--- | :--- | :--- |
+| Flutter apps | [`flutter_debounce_throttle`](https://pub.dev/packages/flutter_debounce_throttle) | Widgets, the mixin and the whole core |
+| `flutter_hooks` | [`flutter_debounce_throttle_hooks`](https://pub.dev/packages/flutter_debounce_throttle_hooks) | `useDebouncer`, `useAsyncThrottler`, `useDebouncedValue` and more |
+| Riverpod 2.6 and 3 | **`flutter_debounce_throttle_riverpod`** (this one) | `ref.eventLimiter()`, disposed with the provider |
+| Servers, CLI, shared code | [`dart_debounce_throttle`](https://pub.dev/packages/dart_debounce_throttle) | Pure Dart: rate limiting, batching, async concurrency |
 
----
+## Tested
 
-<p align="center">
-  <a href="https://github.com/brewkits/flutter_debounce_throttle">GitHub</a> ·
-  <a href="https://github.com/brewkits/flutter_debounce_throttle/blob/main/FAQ.md">FAQ</a> ·
-  <a href="https://github.com/brewkits/flutter_debounce_throttle/blob/main/docs/API_REFERENCE.md">API Reference</a>
-</p>
+- Every change runs the analyzer, all tests and a coverage check of at least 95% per package in [CI](https://github.com/brewkits/flutter_debounce_throttle/actions/workflows/ci.yml).
+- CI also covers the oldest supported Flutter, and Riverpod 2.6 and 3.
+- Widget tests fail on leftover timers and leaked objects.
+
+## Documentation
+
+| Guide | What is in it |
+| :--- | :--- |
+| 📖 [API reference](https://github.com/brewkits/flutter_debounce_throttle/blob/main/docs/API_REFERENCE.md) | Every class, widget and option |
+| 🧭 [Best practices](https://github.com/brewkits/flutter_debounce_throttle/blob/main/docs/BEST_PRACTICES.md) | Choosing a mode, cleaning up, limits across servers |
+| 🔁 [Migration guide](https://github.com/brewkits/flutter_debounce_throttle/blob/main/MIGRATION_GUIDE.md) | From `easy_debounce`, `rxdart` or a `Timer` |
+| ❓ [FAQ](https://github.com/brewkits/flutter_debounce_throttle/blob/main/FAQ.md) | Short answers to common questions |
+| 🎮 [Example app](https://github.com/brewkits/flutter_debounce_throttle/tree/main/example) | All features, on mobile and web |
 
 ---
 
 <div align="center">
 
-**[BrewKits](https://brewkits.dev)** &nbsp;·&nbsp; [Monorepo (`flutter_debounce_throttle`)](https://github.com/brewkits/flutter_debounce_throttle) &nbsp;·&nbsp; [pub.dev](https://pub.dev/packages/flutter_debounce_throttle_riverpod) &nbsp;·&nbsp; [Issues](https://github.com/brewkits/flutter_debounce_throttle/issues)
+Made by **[BrewKits](https://brewkits.dev)** &nbsp;·&nbsp; [GitHub](https://github.com/brewkits/flutter_debounce_throttle) &nbsp;·&nbsp; [Report an issue](https://github.com/brewkits/flutter_debounce_throttle/issues)
 
 </div>

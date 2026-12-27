@@ -1,5 +1,5 @@
 name: flutter_debounce_throttle_riverpod
-description: Riverpod integration for flutter_debounce_throttle. EventLimiterController auto-disposes with Ref lifecycle. Zero boilerplate.
+description: Debounce and throttle in Riverpod notifiers. Search without outdated results, submit once, and cancel waiting calls when the provider is disposed.
 version: 1.0.3
 homepage: https://github.com/brewkits/flutter_debounce_throttle
 repository: https://github.com/brewkits/flutter_debounce_throttle
@@ -11,6 +11,12 @@ topics:
   - riverpod
   - state-management
   - async
+
+screenshots:
+  - description: 'A debounced search in a notifier'
+    path: screenshots/demo_riverpod_debounce.gif
+  - description: 'Resetting the provider cancels the waiting call'
+    path: screenshots/demo_riverpod_autodispose.gif
 
 environment:
   sdk: ^3.0.0

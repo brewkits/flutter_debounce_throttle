@@ -1,17 +1,9 @@
-# flutter_debounce_throttle_example
+# flutter_debounce_throttle example
 
-A new Flutter project.
+A small app that shows the widgets: button locks, search, throttled taps and request replacement.
 
-## Getting Started
+```sh
+flutter run
+```
 
-This project is a starting point for a Flutter application.
-
-A few resources to get you started if this is your first Flutter project:
-
-- [Learn Flutter](https://docs.flutter.dev/get-started/learn-flutter)
-- [Write your first Flutter app](https://docs.flutter.dev/get-started/codelab)
-- [Flutter learning resources](https://docs.flutter.dev/reference/learning-resources)
-
-For help getting started with Flutter development, view the
-[online documentation](https://docs.flutter.dev/), which offers tutorials,
-samples, guidance on mobile development, and a full API reference.
+The code is in [`lib/main.dart`](https://github.com/brewkits/flutter_debounce_throttle/blob/main/packages/flutter_debounce_throttle/example/lib/main.dart). The [main example](https://github.com/brewkits/flutter_debounce_throttle/tree/main/example) shows every feature, and also runs in a browser.

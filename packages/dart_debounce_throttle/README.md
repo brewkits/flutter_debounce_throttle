@@ -2,53 +2,32 @@
 
 # dart_debounce_throttle
 
-**Debounce, throttle, Token Bucket rate limiting, batching & async concurrency control for pure Dart**
+**Rate limiting, batching and async concurrency for pure Dart.**
 
-*Servers (Serverpod, Dart Frog), CLI tools & shared domain layers · Distributed Redis adapter · Explicit `Executed` / `Dropped` results · Zero Flutter dependency*
+For servers, command-line tools and shared code. No Flutter needed.
 
-[![pub.dev](https://img.shields.io/pub/v/dart_debounce_throttle?style=flat-square&color=02569B&label=pub.dev)](https://pub.dev/packages/dart_debounce_throttle)
-[![pub points](https://img.shields.io/pub/points/dart_debounce_throttle?style=flat-square&color=0D9488&label=pub%20points)](https://pub.dev/packages/dart_debounce_throttle/score)
-[![CI](https://img.shields.io/github/actions/workflow/status/brewkits/flutter_debounce_throttle/ci.yml?branch=main&style=flat-square&label=CI)](https://github.com/brewkits/flutter_debounce_throttle/actions/workflows/ci.yml)
-[![Pure Dart](https://img.shields.io/badge/Platform-Pure_Dart-0284C7?style=flat-square&logo=dart&logoColor=white)](https://dart.dev)
-[![License](https://img.shields.io/badge/License-MIT-2563EB?style=flat-square)](https://opensource.org/licenses/MIT)
+[![pub version](https://img.shields.io/pub/v/dart_debounce_throttle?style=for-the-badge&color=02569B&label=pub)](https://pub.dev/packages/dart_debounce_throttle) [![pub points](https://img.shields.io/pub/points/dart_debounce_throttle?style=for-the-badge&color=0D9488&label=points)](https://pub.dev/packages/dart_debounce_throttle/score) [![CI](https://img.shields.io/github/actions/workflow/status/brewkits/flutter_debounce_throttle/ci.yml?branch=main&style=for-the-badge&label=CI)](https://github.com/brewkits/flutter_debounce_throttle/actions/workflows/ci.yml) [![License: MIT](https://img.shields.io/badge/license-MIT-2563EB?style=for-the-badge)](https://github.com/brewkits/flutter_debounce_throttle/blob/main/LICENSE)
 
 </div>
 
----
+## Install
 
-## Installation
-
-```yaml
-dependencies:
-  dart_debounce_throttle: ^2.4.7
+```sh
+dart pub add dart_debounce_throttle
 ```
 
----
+## What it solves
 
-## The Honest API — No Silent Failures
-
-`ThrottlerResult` and `DebounceResult` tell the caller whether the work ran; `when` asks for both branches:
+**🚦 Stay below the limit of an API**
 
 ```dart
-final throttler = ConcurrentAsyncThrottler();
-final result = await throttler.call(() async => await processPayment(order));
-
-result.when(
-  onExecuted: () => sendConfirmationEmail(order),
-  onDropped:  () => log.warn('Request dropped — worker busy'),
-);
-```
-
----
-
-## Quick Start
-
-```dart
-// 1. Outbound API rate limiting (Token Bucket)
-final limiter = RateLimiter(maxTokens: 10, refillRate: 2);
+final limiter = RateLimiter(maxTokens: 10, refillRate: 2); // 2 per second
 if (limiter.tryAcquire()) await callExpensiveApi();
+```
 
-// 2. Coalesce database writes
+**📦 Write a thousand log lines in one go**
+
+```dart
 final entries = <LogEntry>[];
 final batcher = BatchThrottler(
   duration: 1.seconds,
@@ -62,44 +41,66 @@ final batcher = BatchThrottler(
   },
 );
 batcher(() => entries.add(logEntry));
-
-// 3. Leading-edge debounce (cache stampede protection)
-final debouncer =
-    Debouncer(duration: 5.seconds, leading: true, trailing: false);
-debouncer(() => refreshCache());
 ```
 
----
+**🔒 Run one job at a time, and know if a call was dropped**
 
-## Core Toolkit
+```dart
+final throttler = ConcurrentAsyncThrottler();
+final result = await throttler(() => processPayment(order));
 
-| Class | Use Case |
+result.when(
+  onExecuted: () => sendConfirmationEmail(order),
+  onDropped: () => log.warn('Already running'),
+);
+```
+
+## All classes
+
+| Class | Use it to |
 | :--- | :--- |
-| `RateLimiter` | Token Bucket algorithm for burst-tolerant API rate control |
-| `DistributedRateLimiter` | Rate limiting with shared state in Redis or a custom store. Not atomic across servers: use the Lua script example for strict limits |
-| `BatchThrottler` | Aggregates high-frequency events into bounded batch executions |
-| `ConcurrentAsyncThrottler` | 4 concurrency strategies (`drop`, `replace`, `enqueue`, `keepLatest`) |
-| `AsyncDebouncer` | Debounces async work and ignores the results of superseded calls |
-| `AsyncThrottler` | Locks async execution with configurable timeout guards |
-| `Debouncer` / `Throttler` | Synchronous leading/trailing-edge traffic control |
-| `HighFrequencyThrottler` | Timestamp-gated throttling without `Timer` allocation overhead |
-| **Stream Extensions** | Idiomatic `.debounce()` and `.throttle()` operators on any `Stream<T>` |
+| `RateLimiter` | Allow N calls per interval, with bursts (token bucket) |
+| `DistributedRateLimiter` | Share a limit between servers through your own store |
+| `BatchThrottler` | Collect many events into one batch |
+| `ConcurrentAsyncThrottler` | Choose what happens to calls while one is running: `drop`, `enqueue`, `replace` or `keepLatest` |
+| `AsyncDebouncer` | Wait for a pause, and ignore outdated results |
+| `AsyncThrottler` | Lock until an async call ends |
+| `Debouncer`, `Throttler` | Limit synchronous calls, on the leading or trailing edge |
+| `HighFrequencyThrottler` | Limit very frequent events without a `Timer` |
+| `Stream.debounce()`, `Stream.throttle()` | The same for streams |
 
----
+> [!NOTE]
+> `DistributedRateLimiter` reads and writes its store in two steps, so parallel servers can exceed the limit. For a strict limit, use the [Lua script example](https://github.com/brewkits/flutter_debounce_throttle/tree/main/example/server_demo/redis_rate_limiter).
 
-## Quality Guarantees
+## Packages
 
-| Check | How |
+| For | Package | What you get |
+| :--- | :--- | :--- |
+| Flutter apps | [`flutter_debounce_throttle`](https://pub.dev/packages/flutter_debounce_throttle) | Widgets, the mixin and the whole core |
+| `flutter_hooks` | [`flutter_debounce_throttle_hooks`](https://pub.dev/packages/flutter_debounce_throttle_hooks) | `useDebouncer`, `useAsyncThrottler`, `useDebouncedValue` and more |
+| Riverpod 2.6 and 3 | [`flutter_debounce_throttle_riverpod`](https://pub.dev/packages/flutter_debounce_throttle_riverpod) | `ref.eventLimiter()`, disposed with the provider |
+| Servers, CLI, shared code | **`dart_debounce_throttle`** (this one) | Pure Dart: rate limiting, batching, async concurrency |
+
+## Tested
+
+- Every change runs the analyzer, all tests and a coverage check of at least 95% per package in [CI](https://github.com/brewkits/flutter_debounce_throttle/actions/workflows/ci.yml).
+- CI also covers the oldest supported Flutter.
+- The Dart samples on this page are compiled in CI.
+
+## Documentation
+
+| Guide | What is in it |
 | :--- | :--- |
-| **Every change** | Formatting, static analysis, all tests and at least 95% line coverage per package, in [CI](https://github.com/brewkits/flutter_debounce_throttle/actions/workflows/ci.yml) |
-| **Supported versions** | CI also runs against the oldest supported Flutter |
-| **Documentation** | The Dart samples in the guides are compiled in CI |
-| **Small footprint** | Pure Dart, depends only on `meta` |
+| 📖 [API reference](https://github.com/brewkits/flutter_debounce_throttle/blob/main/docs/API_REFERENCE.md) | Every class, widget and option |
+| 🧭 [Best practices](https://github.com/brewkits/flutter_debounce_throttle/blob/main/docs/BEST_PRACTICES.md) | Choosing a mode, cleaning up, limits across servers |
+| 🔁 [Migration guide](https://github.com/brewkits/flutter_debounce_throttle/blob/main/MIGRATION_GUIDE.md) | From `easy_debounce`, `rxdart` or a `Timer` |
+| ❓ [FAQ](https://github.com/brewkits/flutter_debounce_throttle/blob/main/FAQ.md) | Short answers to common questions |
+| 🎮 [Example app](https://github.com/brewkits/flutter_debounce_throttle/tree/main/example) | All features, on mobile and web |
 
 ---
 
 <div align="center">
 
-**[BrewKits](https://brewkits.dev)** &nbsp;·&nbsp; [Library Page](https://brewkits.dev/libraries/dart-debounce-throttle) &nbsp;·&nbsp; [GitHub](https://github.com/brewkits/flutter_debounce_throttle) &nbsp;·&nbsp; [API Reference](https://github.com/brewkits/flutter_debounce_throttle/blob/main/docs/API_REFERENCE.md) &nbsp;·&nbsp; [FAQ](https://github.com/brewkits/flutter_debounce_throttle/blob/main/FAQ.md)
+Made by **[BrewKits](https://brewkits.dev)** &nbsp;·&nbsp; [Library page](https://brewkits.dev/libraries/dart-debounce-throttle) &nbsp;·&nbsp; [GitHub](https://github.com/brewkits/flutter_debounce_throttle) &nbsp;·&nbsp; [Report an issue](https://github.com/brewkits/flutter_debounce_throttle/issues)
 
 </div>
