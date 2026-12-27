@@ -1,0 +1,57 @@
+name: Live demo
+
+# Publishes example/lib/web_demo.dart to
+# https://brewkits.dev/flutter_debounce_throttle/
+
+on:
+  push:
+    branches: [ "main" ]
+  pull_request:
+    branches: [ "main" ]
+    paths: [ ".github/workflows/demo.yml", "example/**" ]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  # Keep both in step with ci.yml.
+  FLUTTER_VERSION: "3.44.9"
+  MELOS_VERSION: "6.3.3"
+
+jobs:
+  build:
+    name: Build web demo
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+          channel: stable
+          cache: true
+      - run: dart pub global activate melos $MELOS_VERSION
+      - run: melos bootstrap --no-example && melos bootstrap
+      - run: flutter build web --release -t lib/web_demo.dart --base-href /flutter_debounce_throttle/
+        working-directory: example
+      - uses: actions/upload-pages-artifact@v4
+        with:
+          path: example/build/web
+
+  deploy:
+    name: Deploy to GitHub Pages
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    concurrency:
+      group: pages
+      cancel-in-progress: false
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4

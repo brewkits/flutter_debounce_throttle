@@ -8,6 +8,8 @@ Security fixes go to the latest released version of **flutter_debounce_throttle 
 
 Please do not report security vulnerabilities in public GitHub issues.
 
+Use [private vulnerability reporting](https://github.com/brewkits/flutter_debounce_throttle/security/advisories/new) on GitHub, or write an email.
+
 Email **datacenter111@gmail.com** with:
 - a description of the problem and the affected version,
 - steps to reproduce (a minimal sample project helps),
