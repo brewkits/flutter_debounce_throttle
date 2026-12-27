@@ -1,0 +1,73 @@
+<!doctype html>
+<meta charset="utf-8">
+<!-- One banner per package. render.sh opens this page with ?<package>. -->
+<style>
+  * { box-sizing: border-box; margin: 0 }
+  body { width: 1280px; height: 400px; background: transparent; font-family: -apple-system, "Segoe UI", Roboto, sans-serif }
+  main { height: 100%; border-radius: 28px; padding: 0 64px; display: flex; align-items: center; gap: 56px; color: #fff;
+    background: radial-gradient(900px 500px at 100% 0, #13b9fd55, transparent 60%), radial-gradient(700px 400px at 0 100%, #7c3aed44, transparent 60%), #0b1b33 }
+  .text { flex: 1 }
+  .name { font: 600 21px ui-monospace, Menlo, monospace; color: #7dd3fc }
+  h1 { font-size: 50px; line-height: 1.12; letter-spacing: -1.2px; margin: 18px 0 }
+  p { font-size: 21px; line-height: 1.45; color: #b6c5dc }
+  .side { width: 490px; display: grid; gap: 14px }
+  .card { background: #ffffff12; border: 1px solid #ffffff24; border-radius: 18px; padding: 18px 22px; font-size: 19px }
+  .row { display: flex; align-items: center; gap: 12px }
+  .row + .row { margin-top: 12px }
+  .muted { color: #8fa3c0 } .end { margin-left: auto; font-weight: 600 }
+  .bad { color: #fca5a5 } .good { color: #6ee7b7 }
+  .btn { background: #38bdf8; color: #06223a; border-radius: 99px; padding: 6px 18px; font-weight: 700; font-size: 17px }
+  .field { border: 1.5px solid #ffffff55; border-radius: 10px; padding: 5px 14px; font-size: 18px }
+  pre { font: 18px/1.65 ui-monospace, Menlo, monospace; color: #dbe7f7 } b { color: #7dd3fc; font-weight: 600 } i { color: #8fa3c0; font-style: normal }
+</style>
+<main><div class="text"><div class="name"></div><h1></h1><p></p></div><div class="side"></div></main>
+<script>
+  const code = (text) => `<div class="card"><pre>${text}</pre></div>`
+  const banners = {
+    flutter_debounce_throttle: ['Pay once.<br>Show the right result.', 'Debounce, throttle and async locks<br>as Flutter widgets.', `
+      <div class="card">
+        <div class="row"><span class="btn">Pay</span><span class="muted">tapped 3 times</span></div>
+        <div class="row"><span class="muted">Fixed throttle</span><span class="end bad">3 payments</span></div>
+        <div class="row"><span>This package</span><span class="end good">1 payment ✓</span></div>
+      </div>
+      <div class="card">
+        <div class="row"><span class="field">dart</span><span class="muted">"da" answers last</span></div>
+        <div class="row"><span class="muted">Timer</span><span class="end bad">results for "da"</span></div>
+        <div class="row"><span>This package</span><span class="end good">results for "dart" ✓</span></div>
+      </div>`],
+    flutter_debounce_throttle_hooks: ['Debounce and throttle.<br>One hook each.', 'No initState, no dispose.<br>Every limiter ends with its widget.', code(
+`final pay = <b>useAsyncThrottler</b>();
+
+FilledButton(
+  onPressed: () => pay(submit),
+  child: const Text('Pay'),
+) <i>// locked until it ends</i>`)],
+    flutter_debounce_throttle_riverpod: ['Search and submit,<br>safe in a notifier.', 'Waiting calls are cancelled<br>with the provider.', code(
+`_limiter = <b>ref.eventLimiter()</b>;
+
+final result = await _limiter
+    .<b>debounceAsync</b>('search', load);
+
+result.whenSuccess(show);
+<i>// outdated results never get here</i>`)],
+    dart_debounce_throttle: ['Rate limits and batches<br>in pure Dart.', 'For servers, command-line tools<br>and shared code.', code(
+`final limiter = <b>RateLimiter</b>(
+  maxTokens: 10,  <i>// burst</i>
+  refillRate: 2,  <i>// per second</i>
+);
+
+if (limiter.tryAcquire()) call();`)],
+    dart_debounce_throttle_redis: ['One rate limit<br>for all your servers.', 'Enforced in Redis,<br>in a single atomic step.', `
+      <div class="card">
+        <div class="row"><span class="muted">10 connections, 400 calls, limit 100</span></div>
+        <div class="row"><span class="muted">Read, then write</span><span class="end bad">can exceed 100</span></div>
+        <div class="row"><span>This package</span><span class="end good">100 allowed ✓</span></div>
+      </div>` + code(`await limiter.<b>tryAcquire</b>()`)],
+  }
+  const name = location.search.slice(1)
+  const [title, text, side] = banners[name]
+  document.querySelector('.name').textContent = name
+  document.querySelector('h1').innerHTML = title
+  document.querySelector('p').innerHTML = text
+  document.querySelector('.side').innerHTML = side
+</script>

@@ -1,6 +1,6 @@
 name: flutter_debounce_throttle_hooks
 description: Debounce and throttle as Flutter hooks for search boxes and submit buttons. Includes async locks and debounced values, all disposed with the widget.
-version: 3.0.0
+version: 3.0.1
 homepage: https://github.com/brewkits/flutter_debounce_throttle
 repository: https://github.com/brewkits/flutter_debounce_throttle
 issue_tracker: https://github.com/brewkits/flutter_debounce_throttle/issues
